@@ -96,7 +96,7 @@ end
 local function CreateArrowBox()
     if arrowBox then return end
     arrowBox = CreateFrame("Frame", "PartyArrowBox", UIParent, BackdropTemplateMixin and "BackdropTemplate")
-    arrowBox:SetSize(400, 92)
+    arrowBox:SetSize(400, 100)
     arrowBox:SetMovable(true)
     -- Keep the whole box on screen, both when dragging and when it grows for a new member
     arrowBox:SetClampedToScreen(true)
@@ -146,7 +146,7 @@ local function CreateArrowForMember(index, playerName)
     if arrowFrames[index] then return arrowFrames[index] end
     local frame = CreateFrame("Frame", "PartyArrowFrame"..index, arrowBox)
     frame:SetSize(64, 64)
-    frame:SetPoint("LEFT", arrowBox, "LEFT", (index-1)*70, 0)
+    frame:SetPoint("TOPLEFT", arrowBox, "TOPLEFT", (index-1)*70, -4)
     -- Create a subframe for the arrow with even inset so it stays square
     local arrowMargin = 6
     frame.arrow = CreateFrame("Frame", nil, frame)
@@ -163,16 +163,22 @@ local function CreateArrowForMember(index, playerName)
     frame.ghostIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
     frame.ghostIcon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
     frame.ghostIcon:Hide()
-    -- Name and distance sit 4px inside the frame, in the arrow's margin, to keep the box short
+    -- Name, then distance, stacked below the arrow. The name starts 4px inside the frame,
+    -- in the arrow's empty margin, to keep the box short.
     frame.nameText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.nameText:SetPoint("BOTTOM", frame, "TOP", 0, -4)
+    frame.nameText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
+    -- One line, about the slot's width: long names get cut off with "..." instead of
+    -- spilling into the next slot (slots are 64px wide with 6px between them)
+    frame.nameText:SetWidth(66)
+    frame.nameText:SetWordWrap(false)
     frame.nameText:SetText(playerName)
     frame.distanceText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.distanceText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
+    frame.distanceText:SetPoint("TOP", frame.nameText, "BOTTOM", 0, -1)
     frame.distanceText:SetText("")
-    -- Font string for OFFLINE status, the zone name and "?"
-    frame.statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.statusText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
+    -- Font string for OFFLINE status (in the distance's spot) and the zone name. On the arrow
+    -- frame so the zone name draws on top of the globe behind it.
+    frame.statusText = frame.arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.statusText:SetPoint("TOP", frame.nameText, "BOTTOM", 0, -1)
     frame.statusText:SetText("")
     frame.statusText:Hide()
     frame:Show()
@@ -187,6 +193,23 @@ local function GetClassArrowTexture(unit)
     end
     local className = string.lower(classFile)
     return "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. className
+end
+
+-- Dead members' arrow, shown at half strength (see ApplySlotState)
+local GHOST_ARROW = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-ghost"
+-- Upright icons shown in the arrow's spot
+local OFFLINE_ICON = "Interface\\AddOns\\PartyArrow\\images\\offline"
+-- Behind a zone name
+local GLOBE_ICON = "Interface\\AddOns\\PartyArrow\\images\\globe"
+-- Something isn't known: no position, or a dead member's body spot
+local UNKNOWN_ICON = "Interface\\AddOns\\PartyArrow\\images\\unknown"
+
+-- Changes the slot's arrow/icon image only when it's different
+local function SetSlotTexture(frame, path)
+    if frame.texturePath ~= path then
+        frame.texturePath = path
+        frame.texture:SetTexture(path)
+    end
 end
 
 
@@ -206,7 +229,7 @@ end
 
 -- Demo: four pretend party members (a full party with you) with random names and classes,
 -- at spread-out distances
--- around where you stood when it started; one of them is dead
+-- around where you stood when it started; one of them is dead and another is offline
 local DEMO_COUNT = 4
 local DEMO_NAMES = { "Aldric", "Brynn", "Corvin", "Delia", "Eamon", "Fenna", "Garrick", "Hilde",
     "Ivor", "Juna", "Kestrel", "Liora", "Maren", "Nyx", "Orrin", "Talia" }
@@ -234,16 +257,20 @@ local function BuildDemoMembers()
     local classes = PickRandom(DEMO_CLASSES, DEMO_COUNT)
     local distances = PickRandom(DEMO_DISTANCES, DEMO_COUNT)
     local deadIndex = math.random(DEMO_COUNT)
+    -- A different member from the dead one
+    local offlineIndex = (deadIndex + math.random(DEMO_COUNT - 1) - 1) % DEMO_COUNT + 1
     for i = 1, DEMO_COUNT do
         local angle = math.random() * 2 * math.pi
         table.insert(demoMembers, {
             name = names[i],
             demo = true,
             classFile = classes[i],
+            texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
             west = playerWest + distances[i] * math.sin(angle),
             instance = playerInstance,
             dead = (i == deadIndex),
+            offline = (i == offlineIndex),
         })
     end
     return true
@@ -256,7 +283,8 @@ local function LayoutArrows()
     local arrowWidth = 64
     local arrowSpacing = 6
     local boxWidth = arrowCount > 0 and (arrowCount * arrowWidth + (arrowCount - 1) * arrowSpacing) or 64
-    arrowBox:SetSize(boxWidth, 92)
+    -- Arrow slot (64) + name and distance below it + padding
+    arrowBox:SetSize(boxWidth, 100)
     -- Hide unused arrow frames if party shrinks
     for i = #partyMembers + 1, #arrowFrames do
         if arrowFrames[i] then arrowFrames[i]:Hide() end
@@ -264,15 +292,118 @@ local function LayoutArrows()
     for i, member in ipairs(partyMembers) do
         local frame = CreateArrowForMember(i, member.name)
         frame:ClearAllPoints()
-        frame:SetPoint("LEFT", arrowBox, "LEFT", (i-1)*(arrowWidth+arrowSpacing), 0)
+        -- Hang each slot 4px below the top edge; the arrow's own margin adds the rest
+        frame:SetPoint("TOPLEFT", arrowBox, "TOPLEFT", (i-1)*(arrowWidth+arrowSpacing), -4)
         frame.nameText:SetText(member.name)
+        -- Shown here once, since updates no longer re-show every slot
+        frame:Show()
     end
 end
 
 
 -- Arrow updates
 local UPDATE_INTERVAL = 0.05 -- seconds between updates (~20 per second)
+local FADED_UPDATE_INTERVAL = 1 -- while the box is faded (no position for you), once a second is plenty
 local sinceLastUpdate = 0
+
+-- Sets a font string's text only when it's different
+local function SetTextIfChanged(fontString, text)
+    if fontString.shownText ~= text then
+        fontString.shownText = text
+        fontString:SetText(text)
+    end
+end
+
+-- Updates the distance text only when the value it shows would change
+local function SetDistance(frame, yards)
+    local meters = yardsToMeters(yards)
+    -- Matches formatDistanceMeters: whole meters, or kilometers to 2 decimals (10m steps)
+    local key = meters < 1000 and math.floor(meters) or (100000 + math.floor(meters / 10 + 0.5))
+    if frame.distanceKey ~= key then
+        frame.distanceKey = key
+        frame.distanceText:SetText(formatDistanceMeters(yards))
+    end
+end
+
+-- Points the slot's arrow at a spot in the world and shows the distance to it
+local function PointSlotAt(frame, north, west, playerNorth, playerWest, facing)
+    -- Offset in yards, as east and south like map coordinates
+    local east = playerWest - west
+    local south = playerNorth - north
+    frame.texture:SetRotation(math.atan2(east, south) - facing + math.pi)
+    SetDistance(frame, math.sqrt(east*east + south*south))
+end
+
+-- How each slot state looks. Applied only when a slot's state changes, so most updates
+-- just turn the arrow and, now and then, change the distance.
+--   alive:       class arrow pointing at the member, white distance
+--   dead:        ghost arrow pointing at the body, skull, grey name
+--   deadUnknown: dead, but the body spot isn't known here: unknown icon, grey name
+--   offline:     upright offline icon, grey name, "OFFLINE" in the distance's spot
+--   zone:        the member's zone name in the arrow's spot, over a faint plain globe
+--   unknown:     unknown icon (globe with a question mark), position not available
+local function ApplySlotState(frame, state)
+    if frame.state == state then return end
+    frame.state = state
+    local isDead = state == "dead" or state == "deadUnknown"
+    if isDead or state == "offline" then
+        -- Grey name for dead and offline members
+        frame.nameText:SetTextColor(0.6, 0.6, 0.6)
+    else
+        frame.nameText:SetTextColor(1, 0.82, 0)
+    end
+    if state == "dead" then
+        frame.ghostIcon:Show()
+    else
+        frame.ghostIcon:Hide()
+    end
+    if state == "alive" or state == "dead" then
+        frame.texture:Show()
+        frame.distanceText:Show()
+        -- Same white for everyone, dead included
+        frame.distanceText:SetTextColor(1, 1, 1)
+    else
+        frame.distanceText:Hide()
+    end
+    if state == "offline" or state == "unknown" or state == "deadUnknown" or state == "zone" then
+        local icon = (state == "offline" and OFFLINE_ICON) or (state == "zone" and GLOBE_ICON)
+            or UNKNOWN_ICON
+        SetSlotTexture(frame, icon)
+        frame.texture:SetRotation(0)
+        frame.texture:Show()
+    end
+    -- The image files are solid; transparency is set here. Faint globe behind a zone name so the
+    -- name stays readable, half-strength ghost arrow and offline icon, full strength otherwise.
+    local alpha = 1
+    if state == "zone" then
+        alpha = 0.35
+    elseif state == "dead" or state == "offline" then
+        alpha = 0.5
+    end
+    frame.texture:SetAlpha(alpha)
+    local status = frame.statusText
+    if state == "offline" then
+        status:ClearAllPoints()
+        status:SetPoint("TOP", frame.nameText, "BOTTOM", 0, -1)
+        -- Same font and white as the distance it replaces
+        status:SetFontObject("GameFontNormal")
+        status:SetTextColor(1, 1, 1)
+        SetTextIfChanged(status, Loc("STATUS_OFFLINE", PLAYER_OFFLINE or "OFFLINE"))
+        status:Show()
+    elseif state == "zone" then
+        status:ClearAllPoints()
+        status:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        -- Full slot width so single long words like "Stormwind" fit before wrapping
+        status:SetWidth(frame:GetWidth())
+        status:SetWordWrap(true)
+        status:SetJustifyH("CENTER")
+        status:SetFontObject("GameFontHighlightSmall")
+        status:SetTextColor(0.7, 0.7, 0.7)
+        status:Show()
+    else
+        status:Hide()
+    end
+end
 
 local function UpdateArrows()
     if not arrowBox or not arrowBox:IsShown() then return end
@@ -298,95 +429,38 @@ local function UpdateArrows()
     if IsSecret(facing) then
         facing = 0
     end
-    local playerMapID = C_Map.GetBestMapForUnit("player")
+    local playerMapID -- looked up only if a member has no position
     for i, member in ipairs(partyMembers) do
         local unit = member.unit
-        local frame = arrowFrames[i]
-        if not frame then
-            frame = CreateArrowForMember(i, member.name)
-        end
-        -- The skull and grey name: shown below for dead members (lying dead or released);
-        -- offline members get the grey name too
-        frame.ghostIcon:Hide()
-        frame.nameText:SetTextColor(1, 0.82, 0)
-        if member.demo then
+        local frame = arrowFrames[i] or CreateArrowForMember(i, member.name)
+        if member.offline or (not member.demo and (not unit or not UnitIsConnected(unit))) then
+            -- Offline (the demo has one pretend offline member)
+            ApplySlotState(frame, "offline")
+        elseif member.demo then
             -- Pretend member: fixed spot in the world; the dead one's spot is its body
-            frame.statusText:Hide()
-            local texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. member.classFile
-            if frame.texturePath ~= texturePath then
-                frame.texturePath = texturePath
-                frame.texture:SetTexture(texturePath)
-            end
-            frame.texture:SetDesaturated(member.dead)
-            frame.texture:SetAlpha(member.dead and 0.45 or 1)
-            if member.dead then
-                frame.distanceText:SetTextColor(0.4, 0.4, 0.4)
-                -- Lighter than the distance so the name stays readable
-                frame.nameText:SetTextColor(0.6, 0.6, 0.6)
-            else
-                frame.distanceText:SetTextColor(1, 0.82, 0)
-            end
             if member.instance ~= playerInstance then
-                -- You changed continent or instance since the demo started
-                frame.texture:Hide()
-                frame.distanceText:Hide()
-                frame.statusText:ClearAllPoints()
-                frame.statusText:SetPoint("CENTER", frame, "CENTER", 0, 0)
-                frame.statusText:SetFontObject("GameFontNormalHuge")
-                frame.statusText:SetText("?")
-                frame.statusText:SetTextColor(0.7, 0.7, 0.7)
-                frame.statusText:Show()
+                -- You changed continent or instance since the demo started: position not available
+                ApplySlotState(frame, "unknown")
             else
-                frame.texture:Show()
-                frame.distanceText:Show()
-                local east = playerWest - member.west
-                local south = playerNorth - member.north
-                frame.texture:SetRotation(math.atan2(east, south) - facing + math.pi)
-                frame.distanceText:SetText(formatDistanceMeters(math.sqrt(east*east + south*south)))
-                if member.dead then
-                    frame.ghostIcon:Show()
-                end
+                ApplySlotState(frame, member.dead and "dead" or "alive")
+                SetSlotTexture(frame, member.dead and GHOST_ARROW or member.texturePath)
+                PointSlotAt(frame, member.north, member.west, playerNorth, playerWest, facing)
             end
-            frame:Show()
-        elseif not unit or not UnitIsConnected(unit) then
-            frame.statusText:ClearAllPoints()
-            frame.statusText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
-            frame.statusText:SetFontObject("GameFontNormal")
-            frame.texture:Hide()
-            frame.distanceText:Hide()
-            frame.statusText:SetText(Loc("STATUS_OFFLINE", PLAYER_OFFLINE or "OFFLINE"))
-            frame.statusText:SetTextColor(0.5, 0.5, 0.5)
-            frame.statusText:Show()
-            -- Same grey name as dead members
-            frame.nameText:SetTextColor(0.6, 0.6, 0.6)
-            frame:Show()
         else
-            frame.texture:Show()
-            frame.distanceText:Show()
-            frame.statusText:Hide()
             local isGhost = UnitIsGhost(unit)
             local isDead = isGhost or UnitIsDeadOrGhost(unit)
-            -- Dead members (lying dead or released) get a faded grey arrow and dark grey distance
-            frame.texture:SetDesaturated(isDead)
-            frame.texture:SetAlpha(isDead and 0.45 or 1)
-            if isDead then
-                frame.distanceText:SetTextColor(0.4, 0.4, 0.4)
-                -- Lighter than the distance so the name stays readable
-                frame.nameText:SetTextColor(0.6, 0.6, 0.6)
-            else
-                frame.distanceText:SetTextColor(1, 0.82, 0)
-            end
-            local texturePath = GetClassArrowTexture(unit)
-            if frame.texturePath ~= texturePath then
-                frame.texturePath = texturePath
-                frame.texture:SetTexture(texturePath)
-            end
             local unitNorth, unitWest, unitInstance = GetWorldPosition(unit)
             -- Dead members point at their body. While they lie dead their position is the body,
             -- so remember it; once they release the game only reports the ghost, so use the saved spot.
             if isDead then
                 if not isGhost and unitNorth then
-                    corpsePositions[member.name] = {unitNorth, unitWest, unitInstance}
+                    -- Reuse the member's saved spot instead of making a new table every update
+                    local corpse = corpsePositions[member.name]
+                    if corpse then
+                        corpse[1], corpse[2], corpse[3] = unitNorth, unitWest, unitInstance
+                    else
+                        corpsePositions[member.name] = {unitNorth, unitWest, unitInstance}
+                    end
                 end
                 if isGhost then
                     local corpse = corpsePositions[member.name]
@@ -399,57 +473,29 @@ local function UpdateArrows()
             else
                 corpsePositions[member.name] = nil
             end
-            if isDead and (not unitNorth or unitInstance ~= playerInstance) then
-                -- Body location unknown or not reachable from here: just the skull
-                frame.texture:Hide()
-                frame.distanceText:Hide()
-                frame.ghostIcon:Show()
-                frame:Show()
-            elseif not unitNorth or unitInstance ~= playerInstance then
-                -- No shared position (another continent or an instance): show their zone if we know it
-                local unitMapID = C_Map.GetBestMapForUnit(unit)
-                if unitMapID and unitMapID ~= playerMapID then
-                    local zoneName = GetUnitZoneName(unit) or Loc("UNKNOWN_ZONE", "Unknown Zone")
-                    frame.texture:Hide()
-                    frame.distanceText:Hide()
-                    frame.statusText:ClearAllPoints()
-                    frame.statusText:SetPoint("CENTER", frame, "CENTER", 0, 0)
-                    -- Full slot width so single long words like "Stormwind" fit before wrapping
-                    frame.statusText:SetWidth(frame:GetWidth())
-                    frame.statusText:SetWordWrap(true)
-                    frame.statusText:SetJustifyH("CENTER")
-                    frame.statusText:SetText(zoneName)
-                    frame.statusText:SetFontObject("GameFontHighlightSmall")
-                    frame.statusText:SetTextColor(0.7, 0.7, 0.7)
-                    frame.statusText:Show()
-                    frame:Show()
+            if not unitNorth or unitInstance ~= playerInstance then
+                if isDead then
+                    -- Body location unknown or not reachable from here: unknown icon
+                    ApplySlotState(frame, "deadUnknown")
                 else
-                    -- Same zone but no position reported: show "?" instead of leaving a gap
-                    frame.texture:Hide()
-                    frame.distanceText:Hide()
-                    frame.statusText:ClearAllPoints()
-                    frame.statusText:SetPoint("CENTER", frame, "CENTER", 0, 0)
-                    frame.statusText:SetFontObject("GameFontNormalHuge")
-                    frame.statusText:SetText("?")
-                    frame.statusText:SetTextColor(0.7, 0.7, 0.7)
-                    frame.statusText:Show()
-                    frame:Show()
+                    -- No shared position (another continent or an instance): show their zone if we know it
+                    local unitMapID = C_Map.GetBestMapForUnit(unit)
+                    playerMapID = playerMapID or C_Map.GetBestMapForUnit("player")
+                    if unitMapID and unitMapID ~= playerMapID then
+                        ApplySlotState(frame, "zone")
+                        SetTextIfChanged(frame.statusText, GetUnitZoneName(unit) or Loc("UNKNOWN_ZONE", "Unknown Zone"))
+                    else
+                        -- Same zone but no position reported: show the unknown icon instead of a gap
+                        ApplySlotState(frame, "unknown")
+                    end
                 end
             else
-                -- Offset to the member in yards, as east and south like map coordinates
-                local east = playerWest - unitWest
-                local south = playerNorth - unitNorth
-                local angle = math.atan2(east, south)
-                local rotation = angle - facing + math.pi
-                if frame.texture and frame.texture.SetRotation then
-                    frame.texture:SetRotation(rotation)
-                    if isDead then
-                        frame.ghostIcon:Show()
-                    end
-                    frame:Show()
-                end
-                local distanceYards = math.sqrt(east*east + south*south)
-                frame.distanceText:SetText(formatDistanceMeters(distanceYards))
+                ApplySlotState(frame, isDead and "dead" or "alive")
+                -- Remember the class arrow once the game knows the class, instead of building
+                -- its path every update
+                member.texturePath = member.texturePath or (UnitClass(unit) and GetClassArrowTexture(unit))
+                SetSlotTexture(frame, isDead and GHOST_ARROW or member.texturePath or GetClassArrowTexture(unit))
+                PointSlotAt(frame, unitNorth, unitWest, playerNorth, playerWest, facing)
             end
         end
     end
@@ -457,11 +503,11 @@ end
 
 local function OnUpdate(self, elapsed)
     sinceLastUpdate = sinceLastUpdate + elapsed
-    if sinceLastUpdate < UPDATE_INTERVAL then return end
+    local interval = (arrowBox and arrowBox.faded) and FADED_UPDATE_INTERVAL or UPDATE_INTERVAL
+    if sinceLastUpdate < interval then return end
     sinceLastUpdate = 0
     UpdateArrows()
 end
-
 
 -- Visibility control
 local function HideArrows()
@@ -547,7 +593,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, Loc("HELP_UNLOCK", "/pa unlock - unlock arrow box movement"))
         print(paTitle, Loc("HELP_RESET", "/pa reset - reset arrow box position"))
         print(paTitle, Loc("HELP_DEBUG", "/pa debug - show position and party debug info"))
-        print(paTitle, Loc("HELP_DEMO", "/pa demo - show four pretend party members (again or /reload to stop)"))
+        print(paTitle, Loc("HELP_DEMO", "/pa demo - show four pretend party members, one dead and one offline (again or /reload to stop)"))
         return
     end
     if msg and msg:match("^%s*reset%s*$") then
@@ -575,7 +621,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
             print(paTitle, Loc("DEMO_OFF", "demo off."))
         elseif BuildDemoMembers() then
             demoMode = true
-            print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members around you. /pa demo or /reload to stop."))
+            print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members around you, one dead and one offline. /pa demo or /reload to stop."))
         else
             print(paTitle, Loc("DEMO_NO_POSITION", "the demo needs your position, which the game doesn't share here (instance?)."))
             return
@@ -625,11 +671,14 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, string.format(Loc("DEBUG_IN_GROUP", "Group=%s"), tostring(inGroup)))
         if inGroup then
             local entries = {}
+            -- WoW Forever (interface 16xxx) returns a last name where other clients return the realm
+            local interfaceVersion = select(4, GetBuildInfo()) or 0
+            local nameJoin = (interfaceVersion >= 16000 and interfaceVersion < 17000) and " " or "-"
             local function addUnitDebugEntry(unit)
                 local name, realm = UnitName(unit)
                 if not name then return end
                 if realm and realm ~= "" then
-                    name = name .. "-" .. realm
+                    name = name .. nameJoin .. realm
                 end
                 local zoneName = GetUnitZoneName(unit) or "unknown"
                 -- Distance from you, when both positions are shared
