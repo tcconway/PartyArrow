@@ -20,6 +20,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * `/pa lock` / `/pa unlock`: lock or unlock the arrow box (in a party)
 * `/pa reset`: reset the arrow box position
 * `/pa debug`: print map and group info for bug reports
+* `/pa demo`: show four pretend party members (one dead) to try PartyArrow solo; run it again or `/reload` to stop
 
 ## Reminder
 
