@@ -8,7 +8,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * Appears automatically when you join a party; hidden when solo or in a raid
 * Directional arrow and distance for each party member, accurate across zone borders
 * Shows a member's zone when they're elsewhere, and Offline status
-* Dead members get a skull and a faded grey arrow pointing to their body, even after they release
+* Dead members get a ghost arrow with a skull pointing to their body, even after they release
 * Per-class arrow textures
 * Draggable arrow box with saved position
 * Options panel to show/hide and lock the arrows
@@ -20,7 +20,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * `/pa lock` / `/pa unlock`: lock or unlock the arrow box (in a party)
 * `/pa reset`: reset the arrow box position
 * `/pa debug`: print map and group info for bug reports
-* `/pa demo`: show four pretend party members (one dead) to try PartyArrow solo; run it again or `/reload` to stop
+* `/pa demo`: show four pretend party members (one dead, one offline) to try PartyArrow solo; run it again or `/reload` to stop
 
 ## Reminder
 
@@ -30,5 +30,5 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 ## Notes
 
 * Party only, not raids
-* A "?" means the game isn't reporting that member's position
+* A globe with a question mark means PartyArrow doesn't know where that member (or a dead member's body) is
 * Bugs and ideas: [GitHub issues](https://github.com/tcconway/PartyArrow/issues)
