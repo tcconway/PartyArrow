@@ -98,6 +98,8 @@ local function CreateArrowBox()
     arrowBox = CreateFrame("Frame", "PartyArrowBox", UIParent, BackdropTemplateMixin and "BackdropTemplate")
     arrowBox:SetSize(400, 92)
     arrowBox:SetMovable(true)
+    -- Keep the whole box on screen, both when dragging and when it grows for a new member
+    arrowBox:SetClampedToScreen(true)
     arrowBox:EnableMouse(not arrowBoxLocked)
     if arrowBoxLocked then
         arrowBox:RegisterForDrag()
