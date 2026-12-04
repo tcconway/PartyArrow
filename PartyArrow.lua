@@ -18,6 +18,9 @@ local arrowFrames = {}
 local partyMembers = {}
 -- Where each member's body is, by name: saved while they lie dead, cleared once they're alive
 local corpsePositions = {}
+-- /pa demo: pretend party members; not saved, so /reload turns it off
+local demoMode = false
+local demoMembers = {}
 local arrowBoxLocked = PartyArrowDB and PartyArrowDB.locked or false
 local paTitle = "|cffffff78PartyArrow|r"
 local L = PartyArrowLocals or {}
@@ -39,7 +42,8 @@ local function formatDistanceMeters(distanceYards)
     if meters < 1000 then
         return string.format("%dm", math.floor(meters))
     else
-        return string.format("%.2f KM", meters / 1000)
+        -- Same style as meters: lowercase unit, no space
+        return string.format("%.2fkm", meters / 1000)
     end
 end
 
@@ -92,7 +96,7 @@ end
 local function CreateArrowBox()
     if arrowBox then return end
     arrowBox = CreateFrame("Frame", "PartyArrowBox", UIParent, BackdropTemplateMixin and "BackdropTemplate")
-    arrowBox:SetSize(400, 100)
+    arrowBox:SetSize(400, 92)
     arrowBox:SetMovable(true)
     arrowBox:EnableMouse(not arrowBoxLocked)
     if arrowBoxLocked then
@@ -153,20 +157,20 @@ local function CreateArrowForMember(index, playerName)
     -- Skull (raid target icon 8) in the center of the slot for the dead and ghosts; it doesn't rotate.
     -- On the arrow frame so it draws on top of the arrow.
     frame.ghostIcon = frame.arrow:CreateTexture(nil, "OVERLAY")
-    frame.ghostIcon:SetSize(24, 24)
+    frame.ghostIcon:SetSize(18, 18)
     frame.ghostIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
     frame.ghostIcon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
     frame.ghostIcon:Hide()
-    -- Anchor name and distance text to the frame bounds
+    -- Name and distance sit 4px inside the frame, in the arrow's margin, to keep the box short
     frame.nameText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.nameText:SetPoint("BOTTOM", frame, "TOP", 0, 5)
+    frame.nameText:SetPoint("BOTTOM", frame, "TOP", 0, -4)
     frame.nameText:SetText(playerName)
     frame.distanceText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.distanceText:SetPoint("TOP", frame, "BOTTOM", 0, -5)
+    frame.distanceText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
     frame.distanceText:SetText("")
-    -- Add a font string for DEAD/OFFLINE status
+    -- Font string for OFFLINE status, the zone name and "?"
     frame.statusText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    frame.statusText:SetPoint("TOP", frame, "BOTTOM", 0, -5)
+    frame.statusText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
     frame.statusText:SetText("")
     frame.statusText:Hide()
     frame:Show()
@@ -198,13 +202,59 @@ local function GatherPartyMembers()
 end
 
 
+-- Demo: four pretend party members (a full party with you) with random names and classes,
+-- at spread-out distances
+-- around where you stood when it started; one of them is dead
+local DEMO_COUNT = 4
+local DEMO_NAMES = { "Aldric", "Brynn", "Corvin", "Delia", "Eamon", "Fenna", "Garrick", "Hilde",
+    "Ivor", "Juna", "Kestrel", "Liora", "Maren", "Nyx", "Orrin", "Talia" }
+local DEMO_CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "deathknight", "shaman",
+    "mage", "warlock", "monk", "druid", "demonhunter", "evoker" }
+local DEMO_DISTANCES = { 12, 45, 120, 350, 900, 2500 } -- yards; DEMO_COUNT of these are picked
+
+-- Picks count different entries from list at random
+local function PickRandom(list, count)
+    local pool = {}
+    for i, value in ipairs(list) do pool[i] = value end
+    local picked = {}
+    for i = 1, count do
+        table.insert(picked, table.remove(pool, math.random(#pool)))
+    end
+    return picked
+end
+
+-- Returns false when there's no player position to place them around (instances)
+local function BuildDemoMembers()
+    local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
+    if not playerNorth then return false end
+    wipe(demoMembers)
+    local names = PickRandom(DEMO_NAMES, DEMO_COUNT)
+    local classes = PickRandom(DEMO_CLASSES, DEMO_COUNT)
+    local distances = PickRandom(DEMO_DISTANCES, DEMO_COUNT)
+    local deadIndex = math.random(DEMO_COUNT)
+    for i = 1, DEMO_COUNT do
+        local angle = math.random() * 2 * math.pi
+        table.insert(demoMembers, {
+            name = names[i],
+            demo = true,
+            classFile = classes[i],
+            north = playerNorth + distances[i] * math.cos(angle),
+            west = playerWest + distances[i] * math.sin(angle),
+            instance = playerInstance,
+            dead = (i == deadIndex),
+        })
+    end
+    return true
+end
+
+
 -- Arrow layout (only changes with the roster)
 local function LayoutArrows()
     local arrowCount = #partyMembers
     local arrowWidth = 64
     local arrowSpacing = 6
     local boxWidth = arrowCount > 0 and (arrowCount * arrowWidth + (arrowCount - 1) * arrowSpacing) or 64
-    arrowBox:SetSize(boxWidth, 110)
+    arrowBox:SetSize(boxWidth, 92)
     -- Hide unused arrow frames if party shrinks
     for i = #partyMembers + 1, #arrowFrames do
         if arrowFrames[i] then arrowFrames[i]:Hide() end
@@ -253,17 +303,60 @@ local function UpdateArrows()
         if not frame then
             frame = CreateArrowForMember(i, member.name)
         end
-        -- The skull: shown below for dead members (lying dead or released)
+        -- The skull and grey name: shown below for dead members (lying dead or released);
+        -- offline members get the grey name too
         frame.ghostIcon:Hide()
-        if not unit or not UnitIsConnected(unit) then
+        frame.nameText:SetTextColor(1, 0.82, 0)
+        if member.demo then
+            -- Pretend member: fixed spot in the world; the dead one's spot is its body
+            frame.statusText:Hide()
+            local texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. member.classFile
+            if frame.texturePath ~= texturePath then
+                frame.texturePath = texturePath
+                frame.texture:SetTexture(texturePath)
+            end
+            frame.texture:SetDesaturated(member.dead)
+            frame.texture:SetAlpha(member.dead and 0.45 or 1)
+            if member.dead then
+                frame.distanceText:SetTextColor(0.4, 0.4, 0.4)
+                -- Lighter than the distance so the name stays readable
+                frame.nameText:SetTextColor(0.6, 0.6, 0.6)
+            else
+                frame.distanceText:SetTextColor(1, 0.82, 0)
+            end
+            if member.instance ~= playerInstance then
+                -- You changed continent or instance since the demo started
+                frame.texture:Hide()
+                frame.distanceText:Hide()
+                frame.statusText:ClearAllPoints()
+                frame.statusText:SetPoint("CENTER", frame, "CENTER", 0, 0)
+                frame.statusText:SetFontObject("GameFontNormalHuge")
+                frame.statusText:SetText("?")
+                frame.statusText:SetTextColor(0.7, 0.7, 0.7)
+                frame.statusText:Show()
+            else
+                frame.texture:Show()
+                frame.distanceText:Show()
+                local east = playerWest - member.west
+                local south = playerNorth - member.north
+                frame.texture:SetRotation(math.atan2(east, south) - facing + math.pi)
+                frame.distanceText:SetText(formatDistanceMeters(math.sqrt(east*east + south*south)))
+                if member.dead then
+                    frame.ghostIcon:Show()
+                end
+            end
+            frame:Show()
+        elseif not unit or not UnitIsConnected(unit) then
             frame.statusText:ClearAllPoints()
-            frame.statusText:SetPoint("TOP", frame, "BOTTOM", 0, -5)
+            frame.statusText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
             frame.statusText:SetFontObject("GameFontNormal")
             frame.texture:Hide()
             frame.distanceText:Hide()
             frame.statusText:SetText(Loc("STATUS_OFFLINE", PLAYER_OFFLINE or "OFFLINE"))
             frame.statusText:SetTextColor(0.5, 0.5, 0.5)
             frame.statusText:Show()
+            -- Same grey name as dead members
+            frame.nameText:SetTextColor(0.6, 0.6, 0.6)
             frame:Show()
         else
             frame.texture:Show()
@@ -276,6 +369,8 @@ local function UpdateArrows()
             frame.texture:SetAlpha(isDead and 0.45 or 1)
             if isDead then
                 frame.distanceText:SetTextColor(0.4, 0.4, 0.4)
+                -- Lighter than the distance so the name stays readable
+                frame.nameText:SetTextColor(0.6, 0.6, 0.6)
             else
                 frame.distanceText:SetTextColor(1, 0.82, 0)
             end
@@ -391,12 +486,17 @@ local function RefreshOptionsPanel()
 end
 
 local function ShowArrows()
-    -- Only shown while in a party; solo and raid never show the box
-    if not IsArrowsVisiblePreference() or not IsInParty() then
+    if demoMode then
+        -- The demo shows its pretend members in place of the real party, even when solo
+        wipe(partyMembers)
+        for i, member in ipairs(demoMembers) do partyMembers[i] = member end
+    elseif not IsArrowsVisiblePreference() or not IsInParty() then
+        -- Only shown while in a party; solo and raid never show the box
         HideArrows()
         return
+    else
+        GatherPartyMembers()
     end
-    GatherPartyMembers()
     if #partyMembers == 0 then
         HideArrows()
         return
@@ -445,6 +545,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, Loc("HELP_UNLOCK", "/pa unlock - unlock arrow box movement"))
         print(paTitle, Loc("HELP_RESET", "/pa reset - reset arrow box position"))
         print(paTitle, Loc("HELP_DEBUG", "/pa debug - show position and party debug info"))
+        print(paTitle, Loc("HELP_DEMO", "/pa demo - show four pretend party members (again or /reload to stop)"))
         return
     end
     if msg and msg:match("^%s*reset%s*$") then
@@ -466,7 +567,22 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, Loc("ARROWS_SHOWN", "arrow frame shown, when in a party."))
         return
     end
+    if msg and msg:match("^%s*demo%s*$") then
+        if demoMode then
+            demoMode = false
+            print(paTitle, Loc("DEMO_OFF", "demo off."))
+        elseif BuildDemoMembers() then
+            demoMode = true
+            print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members around you. /pa demo or /reload to stop."))
+        else
+            print(paTitle, Loc("DEMO_NO_POSITION", "the demo needs your position, which the game doesn't share here (instance?)."))
+            return
+        end
+        ShowArrows()
+        return
+    end
     if msg and msg:match("^%s*hide%s*$") then
+        demoMode = false
         PartyArrowDB.visible = false
         HideArrows()
         RefreshOptionsPanel()
@@ -477,7 +593,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
     local isUnlock = msg:match("^%s*unlock%s*$") ~= nil
     if isLock or isUnlock then
         -- The box only exists in a party, so there's nothing to lock or move when solo
-        if not IsInParty() then
+        if not IsInParty() and not demoMode then
             print(paTitle, Loc("LOCK_NEEDS_PARTY", "join a party to lock or unlock the arrow frame."))
             return
         end
