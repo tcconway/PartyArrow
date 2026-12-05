@@ -137,6 +137,12 @@ local function GetFadeAmount()
     return type(amount) == "number" and amount or DEFAULT_FADE_AMOUNT
 end
 
+-- The border is the backdrop's edge; hiding it just makes it fully transparent
+local function ApplyBorder()
+    if not arrowBox or not arrowBox.SetBackdropBorderColor then return end
+    arrowBox:SetBackdropBorderColor(1, 1, 1, PartyArrowDB.showBorder == false and 0 or 1)
+end
+
 local function ApplyBackgroundAlpha()
     if not arrowBox then return end
     local alpha = GetBackgroundAlpha()
@@ -172,6 +178,15 @@ end
 -- Called by the options panel
 function PartyArrow_GetBoxSettings()
     return GetBackgroundAlpha(), PartyArrowDB.hoverFade and true or false, GetFadeAmount()
+end
+
+function PartyArrow_GetShowBorder()
+    return PartyArrowDB.showBorder ~= false
+end
+
+function PartyArrow_SetShowBorder(show)
+    PartyArrowDB.showBorder = show and true or false
+    ApplyBorder()
 end
 
 function PartyArrow_SetBackgroundAlpha(alpha)
@@ -221,6 +236,7 @@ local function CreateArrowBox()
         arrowBox.bg:SetAllPoints()
     end
     ApplyBackgroundAlpha()
+    ApplyBorder()
     RestoreArrowBoxPosition() -- Only restore position once, on creation
     arrowBox:Hide()
 end
@@ -443,17 +459,16 @@ end
 -- How each slot state looks. Applied only when a slot's state changes, so most updates
 -- just turn the arrow and, now and then, change the distance.
 --   alive:       class arrow pointing at the member, white distance
---   dead:        ghost arrow pointing at the body, skull, grey name
---   deadUnknown: dead, but the body spot isn't known here: unknown icon, grey name
+--   dead:        ghost arrow pointing at the body, skull, normal name color
+--   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal name color
 --   offline:     upright offline icon, grey name, "OFFLINE" in the distance's spot
 --   zone:        the member's zone name in the arrow's spot, over a faint plain globe
 --   unknown:     unknown icon (globe with a question mark), position not available
 local function ApplySlotState(frame, state)
     if frame.state == state then return end
     frame.state = state
-    local isDead = state == "dead" or state == "deadUnknown"
-    if isDead or state == "offline" then
-        -- Grey name for dead and offline members
+    if state == "offline" then
+        -- Grey name for offline members only; dead members keep the normal color
         frame.nameText:SetTextColor(0.6, 0.6, 0.6)
     else
         frame.nameText:SetTextColor(1, 0.82, 0)
