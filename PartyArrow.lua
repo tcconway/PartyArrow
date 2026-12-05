@@ -21,14 +21,14 @@ local corpsePositions = {}
 -- /pa demo: pretend party members; not saved, so /reload turns it off
 local demoMode = false
 local demoMembers = {}
-local arrowBoxLocked = PartyArrowDB and PartyArrowDB.locked or false
+local arrowBoxLocked = PartyArrowDB.locked or false
 local paTitle = "|cffffff78PartyArrow|r"
 local L = PartyArrowLocals or {}
 local function Loc(key, fallback)
     return L[key] or fallback or key
 end
 local function IsArrowsVisiblePreference()
-    return PartyArrowDB and PartyArrowDB.visible ~= false
+    return PartyArrowDB.visible ~= false
 end
 
 
@@ -96,7 +96,7 @@ end
 -- UI layout and persistence
 local function SaveArrowBoxPosition()
     if not arrowBox then return end
-    local point, relativeTo, relativePoint, xOfs, yOfs = arrowBox:GetPoint()
+    local point, _, relativePoint, xOfs, yOfs = arrowBox:GetPoint()
     PartyArrowDB.point = point
     PartyArrowDB.relativePoint = relativePoint
     PartyArrowDB.xOfs = xOfs or 0
@@ -109,7 +109,7 @@ local DEFAULT_POSITION = { point = "BOTTOMRIGHT", x = -20, y = 78 }
 
 local function RestoreArrowBoxPosition()
     if not arrowBox then return end
-    local db = PartyArrowDB or {}
+    local db = PartyArrowDB
     local point = db.point or DEFAULT_POSITION.point
     local relativePoint = db.relativePoint or DEFAULT_POSITION.point
     local xOfs = db.xOfs or DEFAULT_POSITION.x
@@ -375,7 +375,6 @@ local function BuildDemoMembers()
         table.insert(demoMembers, {
             name = names[i],
             demo = true,
-            classFile = classes[i],
             texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
             west = playerWest + distances[i] * math.sin(angle),
@@ -743,11 +742,13 @@ function PartyArrow_ToggleDemo() ToggleDemo() end
 
 -- Slash commands
 SlashCmdList["PARTYARROW"] = function(msg)
-    if not msg or msg:match("^%s*$") then
+    -- One word, any case: "/pa Show" works like "/pa show"
+    local cmd = string.lower(string.match(msg or "", "^%s*(.-)%s*$"))
+    if cmd == "" then
         PartyArrow_ShowOptionsPanel()
         return
     end
-    if msg and msg:match("^%s*help%s*$") then
+    if cmd == "help" then
         print(paTitle, Loc("HELP_HEADER", "commands:"))
         print(paTitle, Loc("HELP_SHOW", "/pa show - show the arrow box"))
         print(paTitle, Loc("HELP_HIDE", "/pa hide - hide the arrow box"))
@@ -758,34 +759,28 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, Loc("HELP_DEMO", "/pa demo - show four pretend party members, one dead and one offline (again or /reload to stop)"))
         return
     end
-    if msg and msg:match("^%s*reset%s*$") then
+    if cmd == "reset" then
         ResetArrowBoxPosition()
         print(paTitle, Loc("RESET_DONE", "reset."))
         return
     end
-    if msg and msg:match("^%s*show%s*$") then
+    if cmd == "show" then
         SetArrowsVisible(true)
         print(paTitle, Loc("ARROWS_SHOWN", "arrow frame shown, when in a party."))
         return
     end
-    if msg and msg:match("^%s*demo%s*$") then
+    if cmd == "demo" then
         ToggleDemo()
         return
     end
-    if msg and msg:match("^%s*hide%s*$") then
+    if cmd == "hide" then
         SetArrowsVisible(false)
         print(paTitle, Loc("ARROWS_HIDDEN", "arrows hidden."))
         return
     end
-    local isLock = msg:match("^%s*lock%s*$") ~= nil
-    local isUnlock = msg:match("^%s*unlock%s*$") ~= nil
-    if isLock or isUnlock then
-        -- The box only exists in a party, so there's nothing to lock or move when solo
-        if not IsInParty() and not demoMode then
-            print(paTitle, Loc("LOCK_NEEDS_PARTY", "join a party to lock or unlock the arrow frame."))
-            return
-        end
-        local locked = isLock
+    -- Works solo too, like the checkbox on the settings page; it applies next time the box shows
+    if cmd == "lock" or cmd == "unlock" then
+        local locked = cmd == "lock"
         SetArrowBoxLocked(locked)
         if locked then
             print(paTitle, Loc("ARROWS_LOCKED", "arrows locked."))
@@ -794,7 +789,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
         end
         return
     end
-    if msg and msg:match("^%s*debug%s*$") then
+    if cmd == "debug" then
         local mapID = C_Map.GetBestMapForUnit("player")
         local mapInfo = mapID and C_Map.GetMapInfo(mapID)
         print(paTitle, string.format(Loc("DEBUG_MAP", "map=%s (%s)"), tostring(mapID), mapInfo and mapInfo.name or "unknown"))
