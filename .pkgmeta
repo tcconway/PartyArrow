@@ -1,0 +1,11 @@
+# CurseForge packaging
+package-as: PartyArrow
+
+# Use our own release notes instead of a changelog generated from git commits
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+# Repo-only files to leave out of the download
+ignore:
+  - .gitignore
