@@ -1,5 +1,5 @@
 # PartyArrow
-PartyArrow adds compact directional arrows that point to your party members, making it easy to stay together in the open world. Each arrow shows distance in meters/kilometers and updates in real time as your group moves.
+PartyArrow adds compact directional arrows that point to your party members, making it easy to stay together in the open world. Each arrow shows distance in the game's own units, so it matches spell ranges, and updates in real time as your group moves.
 
 Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) and WoW Forever (1.60.x), in English and French.
 
@@ -11,7 +11,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * Dead members get a ghost arrow with a skull pointing to their body, even after they release
 * Per-class arrow textures
 * Draggable arrow box with saved position
-* Options panel to show/hide and lock the arrows, set the background transparency, and fade the box until you mouse over it
+* Settings page (`/pa`) to show/hide and lock the arrows, preview them with the demo, switch distances to real meters, set the background transparency, and fade the box until you mouse over it
 
 ## Commands
 
