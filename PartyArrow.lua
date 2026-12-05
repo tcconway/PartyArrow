@@ -33,18 +33,39 @@ end
 
 
 -- Distance formatting
-local function yardsToMeters(yards)
-    return yards * 0.9144
+-- WoW measures distance in yards. By default distances stay in those game units, labeled the
+-- way the client labels spell ranges (yd in English, m in French), so they match spell ranges.
+-- The "real meters" option converts to actual meters instead.
+-- Returns: multiplier from yards, small unit, large unit, small units per large unit
+local function GetDistanceUnits()
+    if PartyArrowDB.realMeters then
+        return 0.9144, "m", "km", 1000
+    end
+    if Loc("DISTANCE_UNITS", "yards") == "meters" then
+        return 1, "m", "km", 1000
+    end
+    return 1, "yd", "mi", 1760
 end
 
-local function formatDistanceMeters(distanceYards)
-    local meters = yardsToMeters(distanceYards)
-    if meters < 1000 then
-        return string.format("%dm", math.floor(meters))
-    else
-        -- Same style as meters: lowercase unit, no space
-        return string.format("%.2fkm", meters / 1000)
+-- Returns the text to show and a key that changes only when that text would change.
+-- Whole small units below one large unit, then large units to 2 decimals.
+-- Lowercase units, no space: 350yd, 1.42mi, 36m, 2.29km.
+local function DistanceKey(yards)
+    local scale, _, _, perLarge = GetDistanceUnits()
+    local value = yards * scale
+    if value < perLarge then
+        return math.floor(value)
     end
+    return 1000000 + math.floor(value / perLarge * 100 + 0.5)
+end
+
+local function FormatDistance(yards)
+    local scale, small, large, perLarge = GetDistanceUnits()
+    local value = yards * scale
+    if value < perLarge then
+        return string.format("%d%s", math.floor(value), small)
+    end
+    return string.format("%.2f%s", math.floor(value / perLarge * 100 + 0.5) / 100, large)
 end
 
 
@@ -82,13 +103,17 @@ local function SaveArrowBoxPosition()
     PartyArrowDB.yOfs = yOfs or 0
 end
 
+-- Starting spot (and where Reset puts it): bottom right of the screen, above the menu bar.
+-- Anchored by its bottom-right corner, so it grows left and up as members join.
+local DEFAULT_POSITION = { point = "BOTTOMRIGHT", x = -20, y = 78 }
+
 local function RestoreArrowBoxPosition()
     if not arrowBox then return end
     local db = PartyArrowDB or {}
-    local point = db.point or "CENTER"
-    local relativePoint = db.relativePoint or "CENTER"
-    local xOfs = db.xOfs or 0
-    local yOfs = db.yOfs or 100
+    local point = db.point or DEFAULT_POSITION.point
+    local relativePoint = db.relativePoint or DEFAULT_POSITION.point
+    local xOfs = db.xOfs or DEFAULT_POSITION.x
+    local yOfs = db.yOfs or DEFAULT_POSITION.y
     arrowBox:ClearAllPoints()
     arrowBox:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
 end
@@ -386,12 +411,23 @@ end
 
 -- Updates the distance text only when the value it shows would change
 local function SetDistance(frame, yards)
-    local meters = yardsToMeters(yards)
-    -- Matches formatDistanceMeters: whole meters, or kilometers to 2 decimals (10m steps)
-    local key = meters < 1000 and math.floor(meters) or (100000 + math.floor(meters / 10 + 0.5))
+    local key = DistanceKey(yards)
     if frame.distanceKey ~= key then
         frame.distanceKey = key
-        frame.distanceText:SetText(formatDistanceMeters(yards))
+        frame.distanceText:SetText(FormatDistance(yards))
+    end
+end
+
+-- Called by the options panel
+function PartyArrow_GetRealMeters()
+    return PartyArrowDB.realMeters and true or false
+end
+
+function PartyArrow_SetRealMeters(enabled)
+    PartyArrowDB.realMeters = enabled and true or false
+    -- Keys from the old units could match new ones by chance, so redraw every distance
+    for _, frame in ipairs(arrowFrames) do
+        frame.distanceKey = nil
     end
 end
 
@@ -594,17 +630,6 @@ local function IsInParty()
     return IsInGroup() and not IsInRaid()
 end
 
--- Exposed so the options panel can grey out party-only controls
-function PartyArrow_IsInParty()
-    return IsInParty()
-end
-
-local function RefreshOptionsPanel()
-    if PartyArrow_RefreshOptionsPanel then
-        PartyArrow_RefreshOptionsPanel()
-    end
-end
-
 local function ShowArrows()
     if demoMode then
         -- The demo shows its pretend members in place of the real party, even when solo
@@ -651,8 +676,54 @@ f:SetScript("OnEvent", function(self, event)
     elseif event == "GROUP_ROSTER_UPDATE" then
         ShowArrows()
     end
-    RefreshOptionsPanel()
 end)
+
+
+-- Actions shared by the slash commands and the settings page
+local function ResetArrowBoxPosition()
+    PartyArrowDB.point = nil
+    PartyArrowDB.relativePoint = nil
+    PartyArrowDB.xOfs = nil
+    PartyArrowDB.yOfs = nil
+    if arrowBox then
+        RestoreArrowBoxPosition()
+        ShowArrows()
+    end
+end
+
+local function SetArrowsVisible(visible)
+    PartyArrowDB.visible = visible and true or false
+    if visible then
+        ShowArrows()
+    else
+        demoMode = false
+        HideArrows()
+    end
+end
+
+-- Returns false (after saying why) when the demo can't start
+local function ToggleDemo()
+    if demoMode then
+        demoMode = false
+        print(paTitle, Loc("DEMO_OFF", "demo off."))
+    elseif BuildDemoMembers() then
+        demoMode = true
+        print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members around you, one dead and one offline. /pa demo or /reload to stop."))
+    else
+        print(paTitle, Loc("DEMO_NO_POSITION", "the demo needs your position, which the game doesn't share here (instance?)."))
+        return false
+    end
+    ShowArrows()
+    return true
+end
+
+-- Called by the settings page
+function PartyArrow_IsArrowsVisible() return IsArrowsVisiblePreference() end
+function PartyArrow_SetArrowsVisible(visible) SetArrowsVisible(visible) end
+function PartyArrow_IsLocked() return arrowBoxLocked end
+function PartyArrow_SetLocked(locked) SetArrowBoxLocked(locked) end
+function PartyArrow_ResetPosition() ResetArrowBoxPosition() end
+function PartyArrow_ToggleDemo() ToggleDemo() end
 
 
 -- Slash commands
@@ -673,43 +744,21 @@ SlashCmdList["PARTYARROW"] = function(msg)
         return
     end
     if msg and msg:match("^%s*reset%s*$") then
-        PartyArrowDB.point = nil
-        PartyArrowDB.relativePoint = nil
-        PartyArrowDB.xOfs = nil
-        PartyArrowDB.yOfs = nil
-        if arrowBox then
-            RestoreArrowBoxPosition()
-            ShowArrows()
-        end
+        ResetArrowBoxPosition()
         print(paTitle, Loc("RESET_DONE", "reset."))
         return
     end
     if msg and msg:match("^%s*show%s*$") then
-        PartyArrowDB.visible = true
-        ShowArrows()
-        RefreshOptionsPanel()
+        SetArrowsVisible(true)
         print(paTitle, Loc("ARROWS_SHOWN", "arrow frame shown, when in a party."))
         return
     end
     if msg and msg:match("^%s*demo%s*$") then
-        if demoMode then
-            demoMode = false
-            print(paTitle, Loc("DEMO_OFF", "demo off."))
-        elseif BuildDemoMembers() then
-            demoMode = true
-            print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members around you, one dead and one offline. /pa demo or /reload to stop."))
-        else
-            print(paTitle, Loc("DEMO_NO_POSITION", "the demo needs your position, which the game doesn't share here (instance?)."))
-            return
-        end
-        ShowArrows()
+        ToggleDemo()
         return
     end
     if msg and msg:match("^%s*hide%s*$") then
-        demoMode = false
-        PartyArrowDB.visible = false
-        HideArrows()
-        RefreshOptionsPanel()
+        SetArrowsVisible(false)
         print(paTitle, Loc("ARROWS_HIDDEN", "arrows hidden."))
         return
     end
@@ -723,7 +772,6 @@ SlashCmdList["PARTYARROW"] = function(msg)
         end
         local locked = isLock
         SetArrowBoxLocked(locked)
-        RefreshOptionsPanel()
         if locked then
             print(paTitle, Loc("ARROWS_LOCKED", "arrows locked."))
         else
@@ -762,7 +810,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
                     local unitNorth, unitWest, unitInstance = GetWorldPosition(unit)
                     if unitNorth and unitInstance == playerInstance then
                         local dn, dw = unitNorth - playerNorth, unitWest - playerWest
-                        zoneName = zoneName .. " (" .. formatDistanceMeters(math.sqrt(dn*dn + dw*dw)) .. ")"
+                        zoneName = zoneName .. " (" .. FormatDistance(math.sqrt(dn*dn + dw*dw)) .. ")"
                     end
                 end
                 table.insert(entries, { name = name, zone = zoneName })
