@@ -6,7 +6,7 @@ local function Loc(key, fallback)
 end
 
 local categoryID = nil
-local LOGO = "|TInterface\\AddOns\\PartyArrow\\images\\logo:20:20|t"
+local LOGO = "|TInterface\\AddOns\\PartyArrow\\images\\logo:32:32|t"
 
 local function GetAddOnVersion()
     local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -15,6 +15,42 @@ end
 
 local function Percent(fraction)
     return math.floor(fraction * 100 + 0.5)
+end
+
+local function PREVIEW_TIP()
+    return Loc("OPTIONS_PREVIEW_TIP", "Show four pretend party members (one dead, one offline) so you can see your settings without a party. Click again to stop.")
+end
+
+-- A Preview button to the left of Blizzard's Defaults button, shown only on PartyArrow's page.
+-- Returns false if the settings window doesn't have that header.
+local function AddPreviewButton(category)
+    local list = SettingsPanel and SettingsPanel.GetSettingsList and SettingsPanel:GetSettingsList()
+    local defaults = list and list.Header and list.Header.DefaultsButton
+    if not defaults or not hooksecurefunc then return false end
+
+    local button = CreateFrame("Button", nil, list.Header, "UIPanelButtonTemplate")
+    button:SetText(Loc("OPTIONS_PREVIEW_BUTTON", "Preview"))
+    button:SetPoint("RIGHT", defaults, "LEFT", -8, 0)
+    button:SetScript("OnClick", function() PartyArrow_ToggleDemo() end)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(Loc("OPTIONS_PREVIEW", "Preview"), 1, 1, 1)
+        GameTooltip:AddLine(PREVIEW_TIP(), nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:Hide()
+
+    hooksecurefunc(SettingsPanel, "DisplayCategory", function(_, shown)
+        local ours = shown == category
+        if ours then
+            -- Same size as Defaults, read now because it's only laid out once the window is open
+            local width, height = defaults:GetSize()
+            button:SetSize(width > 0 and width or 120, height > 0 and height or 22)
+        end
+        button:SetShown(ours)
+    end)
+    return true
 end
 
 function PartyArrow_CreateOptionsPanel()
@@ -59,15 +95,6 @@ function PartyArrow_CreateOptionsPanel()
     Checkbox("locked", Loc("OPTIONS_LOCK_FRAME", "Lock arrow box"),
         Loc("OPTIONS_LOCK_FRAME_TIP", "Stop the arrow box from being dragged. A locked box never catches your clicks."),
         false, PartyArrow_IsLocked, PartyArrow_SetLocked)
-    Button(Loc("OPTIONS_POSITION", "Arrow box position"), Loc("OPTIONS_RESET_POSITION", "Reset"),
-        PartyArrow_ResetPosition,
-        Loc("OPTIONS_POSITION_TIP", "Move the arrow box back to its starting spot: bottom right of the screen, above the menu bar."))
-    Button(Loc("OPTIONS_PREVIEW", "Preview"), Loc("OPTIONS_PREVIEW_BUTTON", "Demo on/off"),
-        PartyArrow_ToggleDemo,
-        Loc("OPTIONS_PREVIEW_TIP", "Show four pretend party members (one dead, one offline) so you can see your settings without a party. Click again to stop."))
-
-    -- Distance
-    Header(Loc("OPTIONS_SECTION_DISTANCE", "Distance"))
     local unitsSetting = Setting("units", Loc("OPTIONS_UNITS", "Distance units"), "game",
         function() return PartyArrow_GetRealMeters() and "meters" or "game" end,
         function(value) PartyArrow_SetRealMeters(value == "meters") end)
@@ -77,6 +104,14 @@ function PartyArrow_CreateOptionsPanel()
         container:Add("meters", Loc("OPTIONS_UNITS_REAL", "Meters"))
         return container:GetData()
     end, Loc("OPTIONS_UNITS_TIP", "Yards match spell ranges: a member at 40-yard spell range shows 40yd. Meters converts them, so 40yd shows as 36m.")))
+    Button(Loc("OPTIONS_POSITION", "Arrow box position"), Loc("OPTIONS_RESET_POSITION", "Reset"),
+        PartyArrow_ResetPosition,
+        Loc("OPTIONS_POSITION_TIP", "Move the arrow box back to its starting spot: bottom right of the screen, above the menu bar."))
+    -- Preview goes next to the Defaults button at the top; as a row only if that isn't possible
+    if not AddPreviewButton(category) then
+        Button(Loc("OPTIONS_PREVIEW", "Preview"), Loc("OPTIONS_PREVIEW_BUTTON", "Preview"),
+            PartyArrow_ToggleDemo, PREVIEW_TIP())
+    end
 
     -- Appearance
     Header(Loc("OPTIONS_SECTION_APPEARANCE", "Appearance"))
@@ -86,8 +121,11 @@ function PartyArrow_CreateOptionsPanel()
         -- The page shows transparency; the box stores opacity
         function() return Percent(1 - (PartyArrow_GetBoxSettings())) end,
         function(value) PartyArrow_SetBackgroundAlpha(1 - value / 100) end)
+    Checkbox("showBorder", Loc("OPTIONS_SHOW_BORDER", "Show border"),
+        Loc("OPTIONS_SHOW_BORDER_TIP", "Show the border around the arrow box. Turn it off for just the background."),
+        true, PartyArrow_GetShowBorder, PartyArrow_SetShowBorder)
     local fadeInitializer, fadeSetting = Checkbox("hoverFade", Loc("OPTIONS_HOVER_FADE", "Fade when not moused over"),
-        Loc("OPTIONS_HOVER_FADE_TIP", "Fade the whole arrow box when your mouse isn't over it. Mouse over it to bring it back to full strength. A faded box never blocks your clicks."),
+        Loc("OPTIONS_HOVER_FADE_TIP", "Fade the whole arrow box when your mouse isn't over it. Mouse over it to bring it back to full strength."),
         false,
         function() return select(2, PartyArrow_GetBoxSettings()) end,
         PartyArrow_SetHoverFade)
@@ -99,10 +137,21 @@ function PartyArrow_CreateOptionsPanel()
     -- Indented under the checkbox, and greyed out while it's off
     amountInitializer:SetParentInitializer(fadeInitializer, function() return fadeSetting:GetValue() end)
 
-    -- About: one line with a small logo
+    -- About: a header line with a small logo, then localization in the normal row font
     Header(Loc("OPTIONS_SECTION_ABOUT", "About"))
-    Header(string.format("%s %s %s · TCConway · %s Lira", LOGO, Loc("OPTIONS_VERSION", "Version:"),
-        GetAddOnVersion(), Loc("OPTIONS_LOCALIZATION", "Localization:")))
+    Header(string.format("%s %s %s · TCConway", LOGO, Loc("OPTIONS_VERSION", "Version:"), GetAddOnVersion()))
+    local localization = string.format("%s Lira", Loc("OPTIONS_LOCALIZATION", "Localization:"))
+    if Settings.CreateElementInitializer then
+        -- A plain settings row: just a label, no control. The template has no height of its
+        -- own, so give the row one or it's drawn 0 pixels tall.
+        local row = Settings.CreateElementInitializer("SettingsListElementTemplate", { name = localization })
+        function row:GetExtent()
+            return 26
+        end
+        Add(row)
+    else
+        Header(localization)
+    end
 
     Settings.RegisterAddOnCategory(category)
     categoryID = category.GetID and category:GetID() or category.ID
