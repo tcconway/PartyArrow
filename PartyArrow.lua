@@ -93,6 +93,77 @@ local function RestoreArrowBoxPosition()
     arrowBox:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
 end
 
+-- Background opacity and fading (set in the options panel)
+local DEFAULT_BG_ALPHA = 0.4
+local DEFAULT_FADE_AMOUNT = 0.75
+local FADE_IN_TIME = 0.15 -- seconds to go from faded to full strength
+local FADE_OUT_TIME = 0.4 -- seconds to go from full strength to faded
+local FADE_OUT_DELAY = 1 -- seconds after the mouse leaves before fading starts
+local boxAlpha = 1
+local sinceMouseLeft = 0
+
+local function GetBackgroundAlpha()
+    local alpha = PartyArrowDB.bgAlpha
+    return type(alpha) == "number" and alpha or DEFAULT_BG_ALPHA
+end
+
+local function GetFadeAmount()
+    local amount = PartyArrowDB.fadeAmount
+    return type(amount) == "number" and amount or DEFAULT_FADE_AMOUNT
+end
+
+local function ApplyBackgroundAlpha()
+    if not arrowBox then return end
+    local alpha = GetBackgroundAlpha()
+    if arrowBox.bg then
+        arrowBox.bg:SetColorTexture(0, 0, 0, alpha)
+    else
+        arrowBox:SetBackdropColor(0, 0, 0, alpha)
+    end
+end
+
+-- Moves the whole box's alpha toward where it should be; runs every frame while the box is up
+local function UpdateBoxFade(elapsed)
+    local target
+    if arrowBox.noPosition then
+        target = 0
+    elseif PartyArrowDB.hoverFade and not arrowBox:IsMouseOver() then
+        -- Mouse checked by position, so the faded box never has to catch clicks
+        sinceMouseLeft = sinceMouseLeft + elapsed
+        target = sinceMouseLeft >= FADE_OUT_DELAY and (1 - GetFadeAmount()) or 1
+    else
+        sinceMouseLeft = 0
+        target = 1
+    end
+    if boxAlpha == target then return end
+    if target > boxAlpha then
+        boxAlpha = math.min(target, boxAlpha + elapsed / FADE_IN_TIME)
+    else
+        boxAlpha = math.max(target, boxAlpha - elapsed / FADE_OUT_TIME)
+    end
+    arrowBox:SetAlpha(boxAlpha)
+end
+
+-- Called by the options panel
+function PartyArrow_GetBoxSettings()
+    return GetBackgroundAlpha(), PartyArrowDB.hoverFade and true or false, GetFadeAmount()
+end
+
+function PartyArrow_SetBackgroundAlpha(alpha)
+    PartyArrowDB.bgAlpha = alpha
+    ApplyBackgroundAlpha()
+end
+
+function PartyArrow_SetHoverFade(enabled)
+    PartyArrowDB.hoverFade = enabled and true or false
+    -- Stay at full strength for a moment, then fade, so the change is easy to see
+    sinceMouseLeft = 0
+end
+
+function PartyArrow_SetFadeAmount(amount)
+    PartyArrowDB.fadeAmount = amount
+end
+
 local function CreateArrowBox()
     if arrowBox then return end
     arrowBox = CreateFrame("Frame", "PartyArrowBox", UIParent, BackdropTemplateMixin and "BackdropTemplate")
@@ -119,13 +190,12 @@ local function CreateArrowBox()
             tile = true, tileSize = 16, edgeSize = 16,
             insets = { left = 4, right = 4, top = 4, bottom = 4 }
         })
-        arrowBox:SetBackdropColor(0, 0, 0, 0.7)
     else
         -- fallback: add a texture if SetBackdrop is unavailable
-        local bg = arrowBox:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0, 0, 0, 0.7)
+        arrowBox.bg = arrowBox:CreateTexture(nil, "BACKGROUND")
+        arrowBox.bg:SetAllPoints()
     end
+    ApplyBackgroundAlpha()
     RestoreArrowBoxPosition() -- Only restore position once, on creation
     arrowBox:Hide()
 end
@@ -134,7 +204,7 @@ local function SetArrowBoxLocked(locked)
     arrowBoxLocked = locked and true or false
     PartyArrowDB.locked = arrowBoxLocked
     if not arrowBox then return end
-    arrowBox:EnableMouse(not arrowBoxLocked and not arrowBox.faded)
+    arrowBox:EnableMouse(not arrowBoxLocked and not arrowBox.noPosition)
     if arrowBoxLocked then
         arrowBox:RegisterForDrag()
     else
@@ -303,7 +373,7 @@ end
 
 -- Arrow updates
 local UPDATE_INTERVAL = 0.05 -- seconds between updates (~20 per second)
-local FADED_UPDATE_INTERVAL = 1 -- while the box is faded (no position for you), once a second is plenty
+local NO_POSITION_UPDATE_INTERVAL = 1 -- while there's no position for you, once a second is plenty
 local sinceLastUpdate = 0
 
 -- Sets a font string's text only when it's different
@@ -411,17 +481,18 @@ local function UpdateArrows()
     -- so the IsShown check above doesn't stop updates for good
     local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
     if not playerNorth then
-        if not arrowBox.faded then
-            arrowBox.faded = true
+        if not arrowBox.noPosition then
+            arrowBox.noPosition = true
+            -- Hide at once; coming back fades in through UpdateBoxFade
+            boxAlpha = 0
             arrowBox:SetAlpha(0)
             -- Don't let an invisible box catch clicks or drags
             arrowBox:EnableMouse(false)
         end
         return
     end
-    if arrowBox.faded then
-        arrowBox.faded = false
-        arrowBox:SetAlpha(1)
+    if arrowBox.noPosition then
+        arrowBox.noPosition = false
         arrowBox:EnableMouse(not arrowBoxLocked)
     end
     -- Same for every member this tick
@@ -502,8 +573,9 @@ local function UpdateArrows()
 end
 
 local function OnUpdate(self, elapsed)
+    UpdateBoxFade(elapsed)
     sinceLastUpdate = sinceLastUpdate + elapsed
-    local interval = (arrowBox and arrowBox.faded) and FADED_UPDATE_INTERVAL or UPDATE_INTERVAL
+    local interval = (arrowBox and arrowBox.noPosition) and NO_POSITION_UPDATE_INTERVAL or UPDATE_INTERVAL
     if sinceLastUpdate < interval then return end
     sinceLastUpdate = 0
     UpdateArrows()
@@ -553,6 +625,10 @@ local function ShowArrows()
         CreateArrowBox()
     end
     LayoutArrows()
+    if not arrowBox:IsShown() then
+        -- Show at full strength for a moment before any fade
+        sinceMouseLeft = 0
+    end
     arrowBox:Show()
     -- Run the first update on the next frame instead of waiting a full interval
     sinceLastUpdate = UPDATE_INTERVAL

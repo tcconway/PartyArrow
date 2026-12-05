@@ -11,7 +11,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * Dead members get a ghost arrow with a skull pointing to their body, even after they release
 * Per-class arrow textures
 * Draggable arrow box with saved position
-* Options panel to show/hide and lock the arrows
+* Options panel to show/hide and lock the arrows, set the background transparency, and fade the box until you mouse over it
 
 ## Commands
 
