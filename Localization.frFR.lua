@@ -31,6 +31,7 @@ if GetLocale and GetLocale() == "frFR" then
         ["OPTIONS_FADE_AMOUNT"] = "Intensité de l'estompage",
         ["OPTIONS_FADE_AMOUNT_TIP"] = "L'intensité de l'estompage quand la souris n'est pas sur le cadre. 100 % le masque complètement.",
         ["OPTIONS_VERSION"] = "Version :",
+        ["OPTIONS_AUTHOR"] = "Auteur :",
         ["OPTIONS_LOCALIZATION"] = "Localisation :",
         -- Le client français affiche les portées en « m » sans conversion
         ["DISTANCE_UNITS"] = "meters",

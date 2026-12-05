@@ -30,6 +30,7 @@ PartyArrowLocals = {
     ["OPTIONS_FADE_AMOUNT"] = "Fade amount",
     ["OPTIONS_FADE_AMOUNT_TIP"] = "How much the arrow box fades when your mouse isn't over it. 100% hides it completely.",
     ["OPTIONS_VERSION"] = "Version:",
+    ["OPTIONS_AUTHOR"] = "Author:",
     ["OPTIONS_LOCALIZATION"] = "Localization:",
     -- How this client labels game distances (spell ranges): "yards" (yd/mi) or "meters" (m/km, same numbers)
     ["DISTANCE_UNITS"] = "yards",
