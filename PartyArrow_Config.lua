@@ -5,6 +5,58 @@ local function Loc(key, fallback)
     return L[key] or fallback or key
 end
 
+local function RoundToStep(value)
+    return math.floor(value * 20 + 0.5) / 20 -- 5% steps
+end
+
+-- A 0-100% slider. Uses OptionsSliderTemplate where the client has it, else builds one,
+-- since that template isn't guaranteed on every client.
+local function CreatePercentSlider(name, parent)
+    local ok, slider = pcall(CreateFrame, "Slider", name, parent, "OptionsSliderTemplate")
+    if ok and slider and _G[name .. "Text"] then
+        slider.label = _G[name .. "Text"]
+        slider.low = _G[name .. "Low"]
+        slider.high = _G[name .. "High"]
+    else
+        slider = CreateFrame("Slider", name, parent, BackdropTemplateMixin and "BackdropTemplate")
+        slider:SetOrientation("HORIZONTAL")
+        slider:SetHeight(17)
+        slider:SetHitRectInsets(0, 0, -10, -10)
+        if slider.SetBackdrop then
+            slider:SetBackdrop({
+                bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+                edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+                tile = true, tileSize = 8, edgeSize = 8,
+                insets = { left = 3, right = 3, top = 6, bottom = 6 }
+            })
+        end
+        slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+        slider.label = slider:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        slider.label:SetPoint("BOTTOM", slider, "TOP", 0, 0)
+        slider.low = slider:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        slider.low:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 2, 3)
+        slider.high = slider:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        slider.high:SetPoint("TOPRIGHT", slider, "BOTTOMRIGHT", -2, 3)
+    end
+    slider:SetWidth(200)
+    slider:SetMinMaxValues(0, 1)
+    slider:SetValueStep(0.05)
+    if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+    slider.low:SetText("0%")
+    slider.high:SetText("100%")
+    return slider
+end
+
+local function SetSliderEnabled(slider, enabled)
+    if enabled then
+        slider:Enable()
+        slider.label:SetFontObject("GameFontNormalSmall")
+    else
+        slider:Disable()
+        slider.label:SetFontObject("GameFontDisableSmall")
+    end
+end
+
 function PartyArrow_CreateOptionsPanel()
     if optionsPanel then return optionsPanel end
     optionsPanel = CreateFrame("Frame", "PartyArrowOptionsPanel", UIParent)
@@ -66,8 +118,36 @@ function PartyArrow_CreateOptionsPanel()
         end
     end)
 
+    local bgSlider = CreatePercentSlider("PartyArrowOptionsBackgroundSlider", optionsPanel)
+    bgSlider:SetPoint("TOPLEFT", lockCheck, "BOTTOMLEFT", 4, -20)
+    bgSlider:SetScript("OnValueChanged", function(self, value)
+        value = RoundToStep(value)
+        self.label:SetText(string.format("%s: %d%%", Loc("OPTIONS_BG_TRANSPARENCY", "Background transparency"), math.floor(value * 100 + 0.5)))
+        -- The slider shows transparency; the box stores opacity
+        if PartyArrow_SetBackgroundAlpha then PartyArrow_SetBackgroundAlpha(1 - value) end
+    end)
+
+    local fadeCheck = CreateFrame("CheckButton", "PartyArrowOptionsFadeCheck", optionsPanel, "UICheckButtonTemplate")
+    fadeCheck:SetPoint("TOPLEFT", bgSlider, "BOTTOMLEFT", -4, -18)
+    fadeCheck.text = _G[fadeCheck:GetName() .. "Text"]
+    fadeCheck.text:SetText(Loc("OPTIONS_HOVER_FADE", "Fade the arrow box unless the mouse is over it"))
+
+    local fadeSlider = CreatePercentSlider("PartyArrowOptionsFadeSlider", optionsPanel)
+    fadeSlider:SetPoint("TOPLEFT", fadeCheck, "BOTTOMLEFT", 4, -20)
+    fadeSlider:SetScript("OnValueChanged", function(self, value)
+        value = RoundToStep(value)
+        self.label:SetText(string.format("%s: %d%%", Loc("OPTIONS_FADE_AMOUNT", "Fade amount"), math.floor(value * 100 + 0.5)))
+        if PartyArrow_SetFadeAmount then PartyArrow_SetFadeAmount(value) end
+    end)
+
+    fadeCheck:SetScript("OnClick", function(self)
+        local enabled = self:GetChecked() and true or false
+        if PartyArrow_SetHoverFade then PartyArrow_SetHoverFade(enabled) end
+        SetSliderEnabled(fadeSlider, enabled)
+    end)
+
     local resetButton = CreateFrame("Button", "PartyArrowOptionsResetButton", optionsPanel, "UIPanelButtonTemplate")
-    resetButton:SetPoint("TOPLEFT", lockCheck, "BOTTOMLEFT", 0, -10)
+    resetButton:SetPoint("TOPLEFT", fadeSlider, "BOTTOMLEFT", -4, -24)
     resetButton:SetSize(140, 24)
     resetButton:SetText(Loc("OPTIONS_RESET_POSITION", "Reset Position"))
     resetButton:SetScript("OnClick", function()
@@ -78,6 +158,16 @@ function PartyArrow_CreateOptionsPanel()
         local db = PartyArrowDB or {}
         showCheck:SetChecked(db.visible ~= false)
         lockCheck:SetChecked(db.locked and true or false)
+        if PartyArrow_GetBoxSettings then
+            local bgAlpha, hoverFade, fadeAmount = PartyArrow_GetBoxSettings()
+            bgSlider:SetValue(1 - bgAlpha)
+            fadeCheck:SetChecked(hoverFade)
+            fadeSlider:SetValue(fadeAmount)
+            -- SetValue skips OnValueChanged when the value doesn't change, so set the labels here too
+            bgSlider:GetScript("OnValueChanged")(bgSlider, bgSlider:GetValue())
+            fadeSlider:GetScript("OnValueChanged")(fadeSlider, fadeSlider:GetValue())
+            SetSliderEnabled(fadeSlider, hoverFade)
+        end
         -- Locking only means something while the box exists, i.e. in a party
         local inParty = PartyArrow_IsInParty and PartyArrow_IsInParty()
         if inParty then
