@@ -11,4 +11,5 @@
 Localization.enUS.lua
 Localization.frFR.lua
 PartyArrow_Config.lua
+PartyArrow_Settings.xml
 PartyArrow.lua

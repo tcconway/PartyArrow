@@ -13,6 +13,39 @@ local function GetAddOnVersion()
     return getMetadata and getMetadata("PartyArrow", "Version") or "?"
 end
 
+-- About row: the logo, then gold labels with white values, like other addons' About sections.
+-- The frame comes from PartyArrowSettingsAboutTemplate (PartyArrow_Settings.xml).
+local ABOUT_ROW_HEIGHT = 80
+
+local function AboutText()
+    local function Line(label, value)
+        return "|cffffd200" .. label .. "|r " .. value
+    end
+    return table.concat({
+        Line(Loc("OPTIONS_VERSION", "Version:"), GetAddOnVersion()),
+        Line(Loc("OPTIONS_AUTHOR", "Author:"), "TCConway"),
+        Line(Loc("OPTIONS_LOCALIZATION", "Localization:"), "Lira"),
+    }, "\n")
+end
+
+PartyArrowSettingsAboutMixin = {}
+
+function PartyArrowSettingsAboutMixin:Init(initializer)
+    self.Text:SetText(AboutText())
+end
+
+function PartyArrowSettingsAboutMixin:Release()
+end
+
+local function CreateAboutRow()
+    local row = CreateFromMixins(SettingsListElementInitializer)
+    row:Init("PartyArrowSettingsAboutTemplate", {})
+    function row:GetExtent()
+        return ABOUT_ROW_HEIGHT
+    end
+    return row
+end
+
 local function Percent(fraction)
     return math.floor(fraction * 100 + 0.5)
 end
@@ -137,20 +170,13 @@ function PartyArrow_CreateOptionsPanel()
     -- Indented under the checkbox, and greyed out while it's off
     amountInitializer:SetParentInitializer(fadeInitializer, function() return fadeSetting:GetValue() end)
 
-    -- About: a header line with a small logo, then localization in the normal row font
+    -- About
     Header(Loc("OPTIONS_SECTION_ABOUT", "About"))
-    Header(string.format("%s %s %s · TCConway", LOGO, Loc("OPTIONS_VERSION", "Version:"), GetAddOnVersion()))
-    local localization = string.format("%s Lira", Loc("OPTIONS_LOCALIZATION", "Localization:"))
-    if Settings.CreateElementInitializer then
-        -- A plain settings row: just a label, no control. The template has no height of its
-        -- own, so give the row one or it's drawn 0 pixels tall.
-        local row = Settings.CreateElementInitializer("SettingsListElementTemplate", { name = localization })
-        function row:GetExtent()
-            return 26
-        end
-        Add(row)
+    if SettingsListElementInitializer and CreateFromMixins then
+        Add(CreateAboutRow())
     else
-        Header(localization)
+        Header(string.format("%s %s %s · TCConway · %s Lira", LOGO, Loc("OPTIONS_VERSION", "Version:"),
+            GetAddOnVersion(), Loc("OPTIONS_LOCALIZATION", "Localization:")))
     end
 
     Settings.RegisterAddOnCategory(category)

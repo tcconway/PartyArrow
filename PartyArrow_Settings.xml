@@ -1,0 +1,23 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- About row on the settings page: logo on the left, lines of text on the right.
+         The row has its own height so it shows on every client (PartyArrow_Config.lua fills it in). -->
+    <Frame name="PartyArrowSettingsAboutTemplate" mixin="PartyArrowSettingsAboutMixin" virtual="true">
+        <Size x="400" y="80"/>
+        <Layers>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Logo" file="Interface\AddOns\PartyArrow\images\logo">
+                    <Size x="64" y="64"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="37" y="-8"/>
+                    </Anchors>
+                </Texture>
+                <FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" justifyV="MIDDLE">
+                    <Anchors>
+                        <Anchor point="LEFT" relativeKey="$parent.Logo" relativePoint="RIGHT" x="16" y="0"/>
+                        <Anchor point="RIGHT" x="-20" y="0"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+</Ui>
