@@ -23,6 +23,8 @@ local demoMode = false
 local demoMembers = {}
 local arrowBoxLocked = PartyArrowDB.locked or false
 local paTitle = "|cffffff78PartyArrow|r"
+-- Arrow and icon images: a folder per style (default, modern), with the same file names in each
+local IMAGES = "Interface\\AddOns\\PartyArrow\\images\\"
 local L = PartyArrowLocals or {}
 local function Loc(key, fallback)
     return L[key] or fallback or key
@@ -212,6 +214,10 @@ local function GetBoxScale()
     return type(scale) == "number" and scale or 1
 end
 
+local function GetArrowStyle()
+    return PartyArrowDB.arrowStyle == "modern" and "modern" or "default"
+end
+
 local function IsVertical()
     return PartyArrowDB.vertical == true
 end
@@ -294,6 +300,15 @@ local function SetArrowBoxLocked(locked)
     end
 end
 
+-- Changes the slot's arrow/icon image only when it's different. Takes the image's name, without
+-- the style folder.
+local function SetSlotTexture(frame, image)
+    if frame.image ~= image then
+        frame.image = image
+        frame.texture:SetTexture(IMAGES .. GetArrowStyle() .. "\\" .. image)
+    end
+end
+
 local function CreateArrowForMember(index, playerName)
     if arrowFrames[index] then return arrowFrames[index] end
     local frame = CreateFrame("Frame", "PartyArrowFrame"..index, arrowBox)
@@ -306,18 +321,18 @@ local function CreateArrowForMember(index, playerName)
     frame.arrow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -arrowMargin, arrowMargin)
     frame.texture = frame.arrow:CreateTexture(nil, "ARTWORK")
     frame.texture:SetAllPoints()
-    frame.texture:SetTexture("Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-default")
+    SetSlotTexture(frame, "arrow-default")
     frame.texture:SetBlendMode("BLEND")
-    -- Skull (raid target icon 8) in the center of the slot for the dead and ghosts; it doesn't rotate.
+    -- Skull (raid target icon 8) just above the name for the dead and ghosts; it doesn't rotate.
     -- On the arrow frame so it draws on top of the arrow.
     frame.ghostIcon = frame.arrow:CreateTexture(nil, "OVERLAY")
-    frame.ghostIcon:SetSize(18, 18)
-    frame.ghostIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    frame.ghostIcon:SetSize(15, 15)
+    frame.ghostIcon:SetPoint("BOTTOM", frame, "BOTTOM", 0, 5) -- the name starts at 4
     frame.ghostIcon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
     frame.ghostIcon:Hide()
-    -- Blizzard's disconnect bolt over the offline icon, the same way as the skull over the ghost arrow.
+    -- Blizzard's disconnect bolt, centered over the offline icon.
     -- Its 64px image is mostly empty: the bolt and glow sit in pixels 15-47 across and 11-50 down,
-    -- so only that part is drawn (SetTexCoord), sized so the red bolt is about as tall as the skull.
+    -- so only that part is drawn (SetTexCoord), sized so the red bolt is a little taller than the skull.
     frame.disconnectIcon = frame.arrow:CreateTexture(nil, "OVERLAY")
     frame.disconnectIcon:SetSize(25, 30)
     frame.disconnectIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
@@ -336,10 +351,12 @@ local function CreateArrowForMember(index, playerName)
     frame.distanceText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.distanceText:SetPoint("TOP", frame.nameText, "BOTTOM", 0, -1)
     frame.distanceText:SetText("")
-    -- Font string for OFFLINE status (in the distance's spot) and the zone name. On the arrow
-    -- frame so the zone name draws on top of the globe behind it.
+    -- OFFLINE or the zone name, in the distance's spot
     frame.statusText = frame.arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.statusText:SetPoint("TOP", frame.nameText, "BOTTOM", 0, -1)
+    -- Zone names wrap onto a second line; anything longer is cut off with "..."
+    frame.statusText:SetWidth(66)
+    if frame.statusText.SetMaxLines then frame.statusText:SetMaxLines(2) end
     frame.statusText:SetText("")
     frame.statusText:Hide()
     frame:Show()
@@ -350,28 +367,20 @@ end
 local function GetClassArrowTexture(unit)
     local classFile = select(2, UnitClass(unit))
     if not classFile then
-        return "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-default"
+        return "arrow-default"
     end
     local className = string.lower(classFile)
-    return "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. className
+    return "arrow-" .. className
 end
 
--- Dead members' arrow, shown at half strength (see ApplySlotState)
-local GHOST_ARROW = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-ghost"
+-- Dead members' arrow, shown slightly faded (see ApplySlotState)
+local GHOST_ARROW = "arrow-ghost"
 -- Upright icons shown in the arrow's spot
-local OFFLINE_ICON = "Interface\\AddOns\\PartyArrow\\images\\offline"
--- Behind a zone name
-local GLOBE_ICON = "Interface\\AddOns\\PartyArrow\\images\\globe"
+local OFFLINE_ICON = "offline"
+-- In another zone or on another continent, with the place name below
+local GLOBE_ICON = "globe"
 -- Something isn't known: no position, or a dead member's body spot
-local UNKNOWN_ICON = "Interface\\AddOns\\PartyArrow\\images\\unknown"
-
--- Changes the slot's arrow/icon image only when it's different
-local function SetSlotTexture(frame, path)
-    if frame.texturePath ~= path then
-        frame.texturePath = path
-        frame.texture:SetTexture(path)
-    end
-end
+local UNKNOWN_ICON = "unknown"
 
 
 -- Party data
@@ -423,8 +432,8 @@ end
 
 
 -- Demo: four pretend party members (a full party with you) with set names in random order, random classes,
--- at spread-out distances
--- around where you stood when it started; one of them is dead and another is offline
+-- at spread-out distances around where you stood when it started. One is dead, one is offline, one is on
+-- another continent and one is normal.
 local DEMO_COUNT = 4
 local DEMO_NAMES = { "Beardsley", "Frudin", "Lira", "Tabitha" } -- one per pretend member, in random order
 local DEMO_CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "deathknight", "shaman",
@@ -442,6 +451,15 @@ local function PickRandom(list, count)
     return picked
 end
 
+-- The continent shown for the demo member who's far away: Eastern Kingdoms while you're on
+-- Kalimdor (instance ID 1), Kalimdor anywhere else
+local function GetOtherContinentName(playerInstance)
+    if playerInstance == 1 then
+        return Loc("CONTINENT_EASTERN_KINGDOMS", "Eastern Kingdoms")
+    end
+    return Loc("CONTINENT_KALIMDOR", "Kalimdor")
+end
+
 -- Returns false when there's no player position to place them around (instances)
 local function BuildDemoMembers()
     local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
@@ -450,21 +468,22 @@ local function BuildDemoMembers()
     local names = PickRandom(DEMO_NAMES, DEMO_COUNT) -- all four, shuffled
     local classes = PickRandom(DEMO_CLASSES, DEMO_COUNT)
     local distances = PickRandom(DEMO_DISTANCES, DEMO_COUNT)
-    local deadIndex = math.random(DEMO_COUNT)
-    -- A different member from the dead one
-    local offlineIndex = (deadIndex + math.random(DEMO_COUNT - 1) - 1) % DEMO_COUNT + 1
+    -- Three different members get a special state; the fourth is normal
+    local special = PickRandom({ 1, 2, 3, 4 }, 3)
+    local deadIndex, offlineIndex, farIndex = special[1], special[2], special[3]
     for i = 1, DEMO_COUNT do
         local angle = math.random() * 2 * math.pi
         table.insert(demoMembers, {
             name = names[i],
             demo = true,
             classFile = string.upper(classes[i]), -- same token as UnitClass gives, for sorting
-            texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. classes[i],
+            image = "arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
             west = playerWest + distances[i] * math.sin(angle),
             instance = playerInstance,
             dead = (i == deadIndex),
             offline = (i == offlineIndex),
+            otherContinent = (i == farIndex),
         })
     end
     return true
@@ -475,7 +494,7 @@ end
 local SLOT_SIZE = 64 -- arrow slot, square
 local SLOT_SPACING = 6 -- between slots side by side
 local ROW_HEIGHT = 92 -- from one slot to the next when stacked: arrow, name, distance and a gap
-local BOX_HEIGHT = 100 -- one row: 4px above the slot, the slot, name and distance, padding
+local BOX_HEIGHT = 104 -- one row: 4px above the slot, the slot, name and distance (or a two-line zone name), padding
 local SIDE_PADDING = 8 -- side by side: room at the left and right ends, so the outer names don't touch the edge
 local VERTICAL_WIDTH = 84 -- stacked: wider than a slot, so names and distances have room at the sides
 local function LayoutArrows()
@@ -558,7 +577,7 @@ end
 --   dead:        ghost arrow pointing at the body, skull, normal name color
 --   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal name color
 --   offline:     upright offline icon with Blizzard's disconnect bolt, grey name, "OFFLINE" in the distance's spot
---   zone:        the member's zone name in the arrow's spot, over a faint plain globe
+--   zone:        faint plain globe, the member's zone name in the distance's spot
 --   unknown:     unknown icon (globe with a question mark), position not available
 local function ApplySlotState(frame, state)
     if frame.state == state then return end
@@ -594,33 +613,28 @@ local function ApplySlotState(frame, state)
         frame.texture:SetRotation(0)
         frame.texture:Show()
     end
-    -- The image files are solid; transparency is set here. Faint globe behind a zone name so the
-    -- name stays readable, half-strength ghost arrow and offline icon, full strength otherwise.
+    -- The image files are solid; transparency is set here: faint globe, half-strength offline icon,
+    -- slightly faded ghost arrow, full strength otherwise
     local alpha = 1
     if state == "zone" then
         alpha = 0.35
-    elseif state == "dead" or state == "offline" then
+    elseif state == "offline" then
         alpha = 0.5
+    elseif state == "dead" then
+        alpha = 0.8
     end
     frame.texture:SetAlpha(alpha)
     local status = frame.statusText
     if state == "offline" then
-        status:ClearAllPoints()
-        status:SetPoint("TOP", frame.nameText, "BOTTOM", 0, -1)
         -- Same font and white as the distance it replaces
         status:SetFontObject("GameFontNormal")
         status:SetTextColor(1, 1, 1)
         SetTextIfChanged(status, Loc("STATUS_OFFLINE", PLAYER_OFFLINE or "OFFLINE"))
         status:Show()
     elseif state == "zone" then
-        status:ClearAllPoints()
-        status:SetPoint("CENTER", frame, "CENTER", 0, 0)
-        -- Full slot width so single long words like "Stormwind" fit before wrapping
-        status:SetWidth(frame:GetWidth())
-        status:SetWordWrap(true)
-        status:SetJustifyH("CENTER")
+        -- Smaller, so names like "Eastern Kingdoms" fit on two lines (the caller sets the text)
         status:SetFontObject("GameFontHighlightSmall")
-        status:SetTextColor(0.7, 0.7, 0.7)
+        status:SetTextColor(1, 1, 1)
         status:Show()
     else
         status:Hide()
@@ -661,12 +675,15 @@ local function UpdateArrows()
             ApplySlotState(frame, "offline")
         elseif member.demo then
             -- Pretend member: fixed spot in the world; the dead one's spot is its body
-            if member.instance ~= playerInstance then
+            if member.otherContinent then
+                ApplySlotState(frame, "zone")
+                SetTextIfChanged(frame.statusText, GetOtherContinentName(playerInstance))
+            elseif member.instance ~= playerInstance then
                 -- You changed continent or instance since the demo started: position not available
                 ApplySlotState(frame, "unknown")
             else
                 ApplySlotState(frame, member.dead and "dead" or "alive")
-                SetSlotTexture(frame, member.dead and GHOST_ARROW or member.texturePath)
+                SetSlotTexture(frame, member.dead and GHOST_ARROW or member.image)
                 PointSlotAt(frame, member.north, member.west, playerNorth, playerWest, facing)
             end
         else
@@ -715,9 +732,9 @@ local function UpdateArrows()
             else
                 ApplySlotState(frame, isDead and "dead" or "alive")
                 -- Remember the class arrow once the game knows the class, instead of building
-                -- its path every update
-                member.texturePath = member.texturePath or (UnitClass(unit) and GetClassArrowTexture(unit))
-                SetSlotTexture(frame, isDead and GHOST_ARROW or member.texturePath or GetClassArrowTexture(unit))
+                -- its name every update
+                member.image = member.image or (UnitClass(unit) and GetClassArrowTexture(unit))
+                SetSlotTexture(frame, isDead and GHOST_ARROW or member.image or GetClassArrowTexture(unit))
                 PointSlotAt(frame, unitNorth, unitWest, playerNorth, playerWest, facing)
             end
         end
@@ -797,6 +814,12 @@ end)
 
 
 -- Actions shared by the slash commands and the settings page
+-- Turns the demo flag on or off and keeps the settings page's Preview button in step
+local function SetDemoMode(on)
+    demoMode = on
+    PartyArrow_UpdatePreviewButton()
+end
+
 local function ResetArrowBoxPosition()
     PartyArrowDB.point = nil
     PartyArrowDB.relativePoint = nil
@@ -813,7 +836,7 @@ local function SetArrowsVisible(visible)
     if visible then
         ShowArrows()
     else
-        demoMode = false
+        SetDemoMode(false)
         HideArrows()
     end
 end
@@ -821,11 +844,11 @@ end
 -- Returns false (after saying why) when the demo can't start
 local function ToggleDemo()
     if demoMode then
-        demoMode = false
+        SetDemoMode(false)
         print(paTitle, Loc("DEMO_OFF", "demo off."))
     elseif BuildDemoMembers() then
-        demoMode = true
-        print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members around you, one dead and one offline. /pa demo or /reload to stop."))
+        SetDemoMode(true)
+        print(paTitle, Loc("DEMO_ON", "demo on: four pretend party members: one normal, one dead, one offline and one on another continent. /pa demo or /reload to stop."))
     else
         print(paTitle, Loc("DEMO_NO_POSITION", "the demo needs your position, which the game doesn't share here (instance?)."))
         return false
@@ -841,6 +864,17 @@ function PartyArrow_IsLocked() return arrowBoxLocked end
 function PartyArrow_SetLocked(locked) SetArrowBoxLocked(locked) end
 function PartyArrow_ResetPosition() ResetArrowBoxPosition() end
 function PartyArrow_ToggleDemo() ToggleDemo() end
+function PartyArrow_IsDemoOn() return demoMode end
+function PartyArrow_GetArrowStyle() return GetArrowStyle() end
+function PartyArrow_SetArrowStyle(style)
+    PartyArrowDB.arrowStyle = style
+    -- Reload each slot's current image from the new style's folder
+    for _, frame in pairs(arrowFrames) do
+        local image = frame.image
+        frame.image = nil
+        SetSlotTexture(frame, image)
+    end
+end
 function PartyArrow_IsVertical() return IsVertical() end
 function PartyArrow_GetSortBy() return GetSortBy() end
 function PartyArrow_SetSortBy(sortBy)
@@ -874,7 +908,7 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, Loc("HELP_UNLOCK", "/pa unlock - unlock arrow box movement"))
         print(paTitle, Loc("HELP_RESET", "/pa reset - reset arrow box position"))
         print(paTitle, Loc("HELP_DEBUG", "/pa debug - show position and party debug info"))
-        print(paTitle, Loc("HELP_DEMO", "/pa demo - show four pretend party members, one dead and one offline (again or /reload to stop)"))
+        print(paTitle, Loc("HELP_DEMO", "/pa demo - show four pretend party members: one normal, one dead, one offline, one on another continent (again or /reload to stop)"))
         return
     end
     if cmd == "reset" then

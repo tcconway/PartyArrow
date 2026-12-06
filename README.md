@@ -11,7 +11,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * Dead members get a ghost arrow with a skull pointing to their body, even after they release
 * Per-class arrow textures
 * Draggable arrow box with saved position
-* Settings page (`/pa`) to show/hide and lock the arrows, preview them with the demo, switch distances to real meters, sort members by join order, class or name, change the box size, stack the arrows vertically, set the background transparency, and fade the box until you mouse over it
+* Settings page (`/pa`) to show/hide and lock the arrows, preview them with the demo, switch distances to real meters, sort members by join order, class or name, choose an arrow style (Default or Modern), change the box size, stack the arrows vertically, set the background transparency, and fade the box until you mouse over it
 
 ## Commands
 
@@ -20,7 +20,7 @@ Supports Retail (Midnight, 12.x), Classic Era (1.15.x), TBC Anniversary (2.5.x) 
 * `/pa lock` / `/pa unlock`: lock or unlock the arrow box
 * `/pa reset`: reset the arrow box position
 * `/pa debug`: print map and group info for bug reports
-* `/pa demo`: show four pretend party members (one dead, one offline) to try PartyArrow solo; run it again or `/reload` to stop
+* `/pa demo`: show four pretend party members (one dead, one offline, one on another continent) to try PartyArrow solo; run it again or `/reload` to stop
 
 ## Reminder
 

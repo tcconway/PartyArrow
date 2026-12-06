@@ -1,4 +1,4 @@
-PartyArrow 1.4.3
+PartyArrow 1.4.4
 ================
 
 Reminder:
@@ -9,12 +9,9 @@ Since WoW doesn't offer data tracking in instances, raids, dungeons, etc., this 
 New
 ---
 
-* New "Box size" setting to make the arrow box bigger or smaller (50% to 150%).
-* New "Layout" setting to stack party members top to bottom instead of side by side.
-* Offline members now show the game's red disconnect bolt over the offline icon.
-* New "Sort by" setting: join order (default), class, or name.
-
-Fixes
------
-
-* Minor bug fixes.
+* New "Arrow style" setting: keep the default arrows or switch to a simple, modern look.
+* Preview in the settings now has a button that says "Show" or "Hide", so you can tell if it's on.
+* The skull on dead members is a little smaller and sits just above the name.
+* The arrow pointing to a dead member's body is easier to see.
+* The preview now includes a party member on another continent.
+* When a party member is in another zone or on another continent, the place name now shows below their name instead of over the globe.

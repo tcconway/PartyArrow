@@ -51,10 +51,19 @@ local function Percent(fraction)
 end
 
 local function PREVIEW_TIP()
-    return Loc("OPTIONS_PREVIEW_TIP", "Show four pretend party members (one dead, one offline) so you can see your settings without a party. Click again to stop.")
+    return Loc("OPTIONS_PREVIEW_TIP", "Show four pretend party members (one dead, one offline, one on another continent) so you can see your settings without a party. Click again to stop.")
 end
 
--- A Preview button to the left of Blizzard's Defaults button, shown only on PartyArrow's page.
+-- The button says "Show", or "Hide" while the demo is up. Called whenever the demo starts or stops,
+-- from the button or from /pa.
+local previewButton = nil
+function PartyArrow_UpdatePreviewButton()
+    if not previewButton then return end
+    previewButton:SetText(PartyArrow_IsDemoOn() and Loc("OPTIONS_PREVIEW_HIDE", "Hide")
+        or Loc("OPTIONS_PREVIEW_SHOW", "Show"))
+end
+
+-- A "Preview" label and its Show/Hide button to the left of Blizzard's Defaults button, shown only on PartyArrow's page.
 -- Returns false if the settings window doesn't have that header.
 local function AddPreviewButton(category)
     local list = SettingsPanel and SettingsPanel.GetSettingsList and SettingsPanel:GetSettingsList()
@@ -62,8 +71,13 @@ local function AddPreviewButton(category)
     if not defaults or not hooksecurefunc then return false end
 
     local button = CreateFrame("Button", nil, list.Header, "UIPanelButtonTemplate")
-    button:SetText(Loc("OPTIONS_PREVIEW_BUTTON", "Preview"))
+    previewButton = button
+    PartyArrow_UpdatePreviewButton()
     button:SetPoint("RIGHT", defaults, "LEFT", -8, 0)
+    -- Part of the button, so it shows and hides with it
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint("RIGHT", button, "LEFT", -8, 0)
+    label:SetText(Loc("OPTIONS_PREVIEW", "Preview"))
     button:SetScript("OnClick", function() PartyArrow_ToggleDemo() end)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -151,12 +165,20 @@ function PartyArrow_CreateOptionsPanel()
         Loc("OPTIONS_POSITION_TIP", "Move the arrow box back to its starting spot: bottom right of the screen, above the menu bar."))
     -- Preview goes next to the Defaults button at the top; as a row only if that isn't possible
     if not AddPreviewButton(category) then
-        Button(Loc("OPTIONS_PREVIEW", "Preview"), Loc("OPTIONS_PREVIEW_BUTTON", "Preview"),
+        Button(Loc("OPTIONS_PREVIEW", "Preview"), Loc("OPTIONS_PREVIEW", "Preview"),
             PartyArrow_ToggleDemo, PREVIEW_TIP())
     end
 
     -- Appearance
     Header(Loc("OPTIONS_SECTION_APPEARANCE", "Appearance"))
+    local styleSetting = Setting("arrowStyle", Loc("OPTIONS_ARROW_STYLE", "Arrow style"), "default",
+        PartyArrow_GetArrowStyle, PartyArrow_SetArrowStyle)
+    Add(Settings.CreateDropdownInitializer(styleSetting, function()
+        local container = Settings.CreateControlTextContainer()
+        container:Add("default", Loc("OPTIONS_ARROW_STYLE_DEFAULT", "Default"))
+        container:Add("modern", Loc("OPTIONS_ARROW_STYLE_MODERN", "Modern"))
+        return container:GetData()
+    end, Loc("OPTIONS_ARROW_STYLE_TIP", "Default uses ornate metal arrows and icons. Modern uses simple, flat ones.")))
     PercentSlider("boxSize", Loc("OPTIONS_BOX_SIZE", "Box size"),
         Loc("OPTIONS_BOX_SIZE_TIP", "Make the whole arrow box bigger or smaller. 100% is the normal size."),
         100,
