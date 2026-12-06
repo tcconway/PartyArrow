@@ -9,3 +9,4 @@ manual-changelog:
 # Repo-only files to leave out of the download
 ignore:
   - .gitignore
+  - .github

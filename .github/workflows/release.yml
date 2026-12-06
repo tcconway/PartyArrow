@@ -1,0 +1,35 @@
+# Creates a GitHub release when a version tag is pushed: CHANGELOG.md as the notes, the addon zip attached.
+# CurseForge builds from the same tag on its own (see .pkgmeta).
+# Run it by hand (Actions → Release → Run workflow) to make a release for a tag that already exists.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag, e.g. v1.4.2"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Build zip and create release
+        run: |
+          VERSION="${TAG#v}"
+          ZIP="PartyArrow-$VERSION.zip"
+          # Same contents as a manual zip: no repo-only dotfiles
+          git archive --format=zip --prefix=PartyArrow/ -o "$ZIP" HEAD -- . ':!.gitignore' ':!.pkgmeta' ':!.github'
+          gh release create "$TAG" "$ZIP" --title "PartyArrow $VERSION" --notes-file CHANGELOG.md --verify-tag
