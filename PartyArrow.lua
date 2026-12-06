@@ -382,9 +382,43 @@ local function GatherPartyMembers()
         local unit = "party" .. i
         local name = UnitName(unit)
         if name then
-            table.insert(partyMembers, {name = name, unit = unit})
+            -- classFile is the game's class token (e.g. "WARRIOR"), used for sorting by class
+            table.insert(partyMembers, {name = name, unit = unit, classFile = select(2, UnitClass(unit))})
         end
     end
+end
+
+-- Sort order (set in the options panel): "join" keeps the game's party order, "class" uses the
+-- game's own class order (CLASS_SORT_ORDER, the same as raid frames), "name" goes A to Z.
+-- Ties, and members whose class isn't known yet, keep their join order.
+local classRank = nil
+local function GetClassRank(classFile)
+    if not classRank then
+        classRank = {}
+        for i, token in ipairs(CLASS_SORT_ORDER or {}) do classRank[token] = i end
+    end
+    return classFile and classRank[classFile] or math.huge
+end
+
+local function GetSortBy()
+    local sortBy = PartyArrowDB.sortBy
+    return (sortBy == "class" or sortBy == "name") and sortBy or "join"
+end
+
+local function SortPartyMembers()
+    local sortBy = GetSortBy()
+    for i, member in ipairs(partyMembers) do member.joinIndex = i end
+    if sortBy == "join" then return end
+    table.sort(partyMembers, function(a, b)
+        if sortBy == "class" then
+            local rankA, rankB = GetClassRank(a.classFile), GetClassRank(b.classFile)
+            if rankA ~= rankB then return rankA < rankB end
+        else
+            local nameA, nameB = string.lower(a.name), string.lower(b.name)
+            if nameA ~= nameB then return nameA < nameB end
+        end
+        return a.joinIndex < b.joinIndex
+    end)
 end
 
 
@@ -424,6 +458,7 @@ local function BuildDemoMembers()
         table.insert(demoMembers, {
             name = names[i],
             demo = true,
+            classFile = string.upper(classes[i]), -- same token as UnitClass gives, for sorting
             texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
             west = playerWest + distances[i] * math.sin(angle),
@@ -723,6 +758,7 @@ local function ShowArrows()
     else
         GatherPartyMembers()
     end
+    SortPartyMembers()
     if #partyMembers == 0 then
         HideArrows()
         return
@@ -806,6 +842,13 @@ function PartyArrow_SetLocked(locked) SetArrowBoxLocked(locked) end
 function PartyArrow_ResetPosition() ResetArrowBoxPosition() end
 function PartyArrow_ToggleDemo() ToggleDemo() end
 function PartyArrow_IsVertical() return IsVertical() end
+function PartyArrow_GetSortBy() return GetSortBy() end
+function PartyArrow_SetSortBy(sortBy)
+    PartyArrowDB.sortBy = sortBy
+    if arrowBox and arrowBox:IsShown() then
+        ShowArrows()
+    end
+end
 function PartyArrow_SetVertical(vertical)
     PartyArrowDB.vertical = vertical and true or false
     -- Re-lay out the box if it's up; otherwise it's laid out the next time it shows

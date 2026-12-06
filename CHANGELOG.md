@@ -12,6 +12,7 @@ New
 * New "Box size" setting to make the arrow box bigger or smaller (50% to 150%).
 * New "Layout" setting to stack party members top to bottom instead of side by side.
 * Offline members now show the game's red disconnect bolt over the offline icon.
+* New "Sort by" setting: join order (default), class, or name.
 
 Fixes
 -----

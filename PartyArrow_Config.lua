@@ -137,6 +137,15 @@ function PartyArrow_CreateOptionsPanel()
         container:Add("meters", Loc("OPTIONS_UNITS_REAL", "Meters"))
         return container:GetData()
     end, Loc("OPTIONS_UNITS_TIP", "Yards match spell ranges: a member at 40-yard spell range shows 40yd. Meters converts them, so 40yd shows as 36m.")))
+    local sortSetting = Setting("sortBy", Loc("OPTIONS_SORT_BY", "Sort by"), "join",
+        PartyArrow_GetSortBy, PartyArrow_SetSortBy)
+    Add(Settings.CreateDropdownInitializer(sortSetting, function()
+        local container = Settings.CreateControlTextContainer()
+        container:Add("join", Loc("OPTIONS_SORT_JOIN", "Join order"))
+        container:Add("class", Loc("OPTIONS_SORT_CLASS", "Class"))
+        container:Add("name", Loc("OPTIONS_SORT_NAME", "Name"))
+        return container:GetData()
+    end, Loc("OPTIONS_SORT_BY_TIP", "Join order matches the game's party order. Class uses the game's own class order, the same as raid frames. Name sorts A to Z.")))
     Button(Loc("OPTIONS_POSITION", "Arrow box position"), Loc("OPTIONS_RESET_POSITION", "Reset"),
         PartyArrow_ResetPosition,
         Loc("OPTIONS_POSITION_TIP", "Move the arrow box back to its starting spot: bottom right of the screen, above the menu bar."))
