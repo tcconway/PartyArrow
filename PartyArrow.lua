@@ -338,12 +338,11 @@ local function GatherPartyMembers()
 end
 
 
--- Demo: four pretend party members (a full party with you) with random names and classes,
+-- Demo: four pretend party members (a full party with you) with set names, random classes,
 -- at spread-out distances
 -- around where you stood when it started; one of them is dead and another is offline
 local DEMO_COUNT = 4
-local DEMO_NAMES = { "Aldric", "Brynn", "Corvin", "Delia", "Eamon", "Fenna", "Garrick", "Hilde",
-    "Ivor", "Juna", "Kestrel", "Liora", "Maren", "Nyx", "Orrin", "Talia" }
+local DEMO_NAMES = { "Beardsley", "Frudin", "Joku", "Tabitha" } -- one per pretend member, in this order
 local DEMO_CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "deathknight", "shaman",
     "mage", "warlock", "monk", "druid", "demonhunter", "evoker" }
 local DEMO_DISTANCES = { 12, 45, 120, 350, 900, 2500 } -- yards; DEMO_COUNT of these are picked
@@ -364,7 +363,6 @@ local function BuildDemoMembers()
     local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
     if not playerNorth then return false end
     wipe(demoMembers)
-    local names = PickRandom(DEMO_NAMES, DEMO_COUNT)
     local classes = PickRandom(DEMO_CLASSES, DEMO_COUNT)
     local distances = PickRandom(DEMO_DISTANCES, DEMO_COUNT)
     local deadIndex = math.random(DEMO_COUNT)
@@ -373,7 +371,7 @@ local function BuildDemoMembers()
     for i = 1, DEMO_COUNT do
         local angle = math.random() * 2 * math.pi
         table.insert(demoMembers, {
-            name = names[i],
+            name = DEMO_NAMES[i],
             demo = true,
             texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
