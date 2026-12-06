@@ -111,9 +111,9 @@ function PartyArrow_CreateOptionsPanel()
         local setting = Setting(key, name, default, getValue, setValue)
         return Add(Settings.CreateCheckboxInitializer(setting, nil, tooltip)), setting
     end
-    local function PercentSlider(key, name, tooltip, default, getValue, setValue)
+    local function PercentSlider(key, name, tooltip, default, getValue, setValue, minValue, maxValue)
         local setting = Setting(key, name, default, getValue, setValue)
-        local options = Settings.CreateSliderOptions(0, 100, 5)
+        local options = Settings.CreateSliderOptions(minValue or 0, maxValue or 100, 5)
         options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
             return string.format("%d %%", value)
         end)
@@ -148,6 +148,21 @@ function PartyArrow_CreateOptionsPanel()
 
     -- Appearance
     Header(Loc("OPTIONS_SECTION_APPEARANCE", "Appearance"))
+    PercentSlider("boxSize", Loc("OPTIONS_BOX_SIZE", "Box size"),
+        Loc("OPTIONS_BOX_SIZE_TIP", "Make the whole arrow box bigger or smaller. 100% is the normal size."),
+        100,
+        function() return Percent(PartyArrow_GetBoxScale()) end,
+        function(value) PartyArrow_SetBoxScale(value / 100) end,
+        50, 150)
+    local layoutSetting = Setting("layout", Loc("OPTIONS_LAYOUT", "Layout"), "horizontal",
+        function() return PartyArrow_IsVertical() and "vertical" or "horizontal" end,
+        function(value) PartyArrow_SetVertical(value == "vertical") end)
+    Add(Settings.CreateDropdownInitializer(layoutSetting, function()
+        local container = Settings.CreateControlTextContainer()
+        container:Add("horizontal", Loc("OPTIONS_LAYOUT_HORIZONTAL", "Horizontal"))
+        container:Add("vertical", Loc("OPTIONS_LAYOUT_VERTICAL", "Vertical"))
+        return container:GetData()
+    end, Loc("OPTIONS_LAYOUT_TIP", "Horizontal puts party members side by side. Vertical stacks them top to bottom.")))
     PercentSlider("transparency", Loc("OPTIONS_BG_TRANSPARENCY", "Background transparency"),
         Loc("OPTIONS_BG_TRANSPARENCY_TIP", "How much of the game shows through the arrow box's background. 0% is solid black, 100% is fully clear."),
         60,

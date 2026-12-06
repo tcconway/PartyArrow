@@ -112,8 +112,10 @@ local function RestoreArrowBoxPosition()
     local db = PartyArrowDB
     local point = db.point or DEFAULT_POSITION.point
     local relativePoint = db.relativePoint or DEFAULT_POSITION.point
-    local xOfs = db.xOfs or DEFAULT_POSITION.x
-    local yOfs = db.yOfs or DEFAULT_POSITION.y
+    -- Offsets are in the box's own scale, so the default spot is divided by it to stay put on screen
+    local scale = arrowBox:GetScale()
+    local xOfs = db.xOfs or DEFAULT_POSITION.x / scale
+    local yOfs = db.yOfs or DEFAULT_POSITION.y / scale
     arrowBox:ClearAllPoints()
     arrowBox:SetPoint(point, UIParent, relativePoint, xOfs, yOfs)
 end
@@ -204,6 +206,44 @@ function PartyArrow_SetFadeAmount(amount)
     PartyArrowDB.fadeAmount = amount
 end
 
+-- Box size and layout (set in the options panel)
+local function GetBoxScale()
+    local scale = PartyArrowDB.scale
+    return type(scale) == "number" and scale or 1
+end
+
+local function IsVertical()
+    return PartyArrowDB.vertical == true
+end
+
+-- Resizes the box without moving it on screen: its offsets are in its own scale, so they're
+-- converted to the new one
+local function ApplyScale()
+    if not arrowBox then return end
+    local scale = GetBoxScale()
+    local old = arrowBox:GetScale()
+    if math.abs(old - scale) < 0.001 then return end
+    local point, _, relativePoint, xOfs, yOfs = arrowBox:GetPoint()
+    arrowBox:SetScale(scale)
+    if point then
+        arrowBox:ClearAllPoints()
+        arrowBox:SetPoint(point, UIParent, relativePoint, (xOfs or 0) * old / scale, (yOfs or 0) * old / scale)
+        -- Only remember the spot if it was already saved, so an untouched box keeps the default
+        if PartyArrowDB.point then
+            SaveArrowBoxPosition()
+        end
+    end
+end
+
+function PartyArrow_GetBoxScale()
+    return GetBoxScale()
+end
+
+function PartyArrow_SetBoxScale(scale)
+    PartyArrowDB.scale = scale
+    ApplyScale()
+end
+
 local function CreateArrowBox()
     if arrowBox then return end
     arrowBox = CreateFrame("Frame", "PartyArrowBox", UIParent, BackdropTemplateMixin and "BackdropTemplate")
@@ -237,6 +277,7 @@ local function CreateArrowBox()
     end
     ApplyBackgroundAlpha()
     ApplyBorder()
+    arrowBox:SetScale(GetBoxScale())
     RestoreArrowBoxPosition() -- Only restore position once, on creation
     arrowBox:Hide()
 end
@@ -274,6 +315,15 @@ local function CreateArrowForMember(index, playerName)
     frame.ghostIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
     frame.ghostIcon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
     frame.ghostIcon:Hide()
+    -- Blizzard's disconnect bolt over the offline icon, the same way as the skull over the ghost arrow.
+    -- Its 64px image is mostly empty: the bolt and glow sit in pixels 15-47 across and 11-50 down,
+    -- so only that part is drawn (SetTexCoord), sized so the red bolt is about as tall as the skull.
+    frame.disconnectIcon = frame.arrow:CreateTexture(nil, "OVERLAY")
+    frame.disconnectIcon:SetSize(25, 30)
+    frame.disconnectIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    frame.disconnectIcon:SetTexture("Interface\\CharacterFrame\\Disconnect-Icon")
+    frame.disconnectIcon:SetTexCoord(15/64, 48/64, 11/64, 51/64)
+    frame.disconnectIcon:Hide()
     -- Name, then distance, stacked below the arrow. The name starts 4px inside the frame,
     -- in the arrow's empty margin, to keep the box short.
     frame.nameText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -338,11 +388,11 @@ local function GatherPartyMembers()
 end
 
 
--- Demo: four pretend party members (a full party with you) with set names, random classes,
+-- Demo: four pretend party members (a full party with you) with set names in random order, random classes,
 -- at spread-out distances
 -- around where you stood when it started; one of them is dead and another is offline
 local DEMO_COUNT = 4
-local DEMO_NAMES = { "Beardsley", "Frudin", "Joku", "Tabitha" } -- one per pretend member, in this order
+local DEMO_NAMES = { "Beardsley", "Frudin", "Lira", "Tabitha" } -- one per pretend member, in random order
 local DEMO_CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "deathknight", "shaman",
     "mage", "warlock", "monk", "druid", "demonhunter", "evoker" }
 local DEMO_DISTANCES = { 12, 45, 120, 350, 900, 2500 } -- yards; DEMO_COUNT of these are picked
@@ -363,6 +413,7 @@ local function BuildDemoMembers()
     local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
     if not playerNorth then return false end
     wipe(demoMembers)
+    local names = PickRandom(DEMO_NAMES, DEMO_COUNT) -- all four, shuffled
     local classes = PickRandom(DEMO_CLASSES, DEMO_COUNT)
     local distances = PickRandom(DEMO_DISTANCES, DEMO_COUNT)
     local deadIndex = math.random(DEMO_COUNT)
@@ -371,7 +422,7 @@ local function BuildDemoMembers()
     for i = 1, DEMO_COUNT do
         local angle = math.random() * 2 * math.pi
         table.insert(demoMembers, {
-            name = DEMO_NAMES[i],
+            name = names[i],
             demo = true,
             texturePath = "Interface\\AddOns\\PartyArrow\\images\\arrows\\arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
@@ -385,14 +436,21 @@ local function BuildDemoMembers()
 end
 
 
--- Arrow layout (only changes with the roster)
+-- Arrow layout (only changes with the roster or the layout setting)
+local SLOT_SIZE = 64 -- arrow slot, square
+local SLOT_SPACING = 6 -- between slots side by side
+local ROW_HEIGHT = 92 -- from one slot to the next when stacked: arrow, name, distance and a gap
+local BOX_HEIGHT = 100 -- one row: 4px above the slot, the slot, name and distance, padding
+local SIDE_PADDING = 8 -- side by side: room at the left and right ends, so the outer names don't touch the edge
+local VERTICAL_WIDTH = 84 -- stacked: wider than a slot, so names and distances have room at the sides
 local function LayoutArrows()
-    local arrowCount = #partyMembers
-    local arrowWidth = 64
-    local arrowSpacing = 6
-    local boxWidth = arrowCount > 0 and (arrowCount * arrowWidth + (arrowCount - 1) * arrowSpacing) or 64
-    -- Arrow slot (64) + name and distance below it + padding
-    arrowBox:SetSize(boxWidth, 100)
+    local arrowCount = math.max(#partyMembers, 1)
+    local vertical = IsVertical()
+    if vertical then
+        arrowBox:SetSize(VERTICAL_WIDTH, BOX_HEIGHT + (arrowCount - 1) * ROW_HEIGHT)
+    else
+        arrowBox:SetSize(arrowCount * SLOT_SIZE + (arrowCount - 1) * SLOT_SPACING + 2 * SIDE_PADDING, BOX_HEIGHT)
+    end
     -- Hide unused arrow frames if party shrinks
     for i = #partyMembers + 1, #arrowFrames do
         if arrowFrames[i] then arrowFrames[i]:Hide() end
@@ -400,8 +458,14 @@ local function LayoutArrows()
     for i, member in ipairs(partyMembers) do
         local frame = CreateArrowForMember(i, member.name)
         frame:ClearAllPoints()
-        -- Hang each slot 4px below the top edge; the arrow's own margin adds the rest
-        frame:SetPoint("TOPLEFT", arrowBox, "TOPLEFT", (i-1)*(arrowWidth+arrowSpacing), -4)
+        -- Hang the first slot 4px below the top edge; the arrow's own margin adds the rest.
+        -- Then side by side, or stacked top to bottom.
+        if vertical then
+            -- Centered across the box's width
+            frame:SetPoint("TOPLEFT", arrowBox, "TOPLEFT", (VERTICAL_WIDTH - SLOT_SIZE) / 2, -4 - (i - 1) * ROW_HEIGHT)
+        else
+            frame:SetPoint("TOPLEFT", arrowBox, "TOPLEFT", SIDE_PADDING + (i - 1) * (SLOT_SIZE + SLOT_SPACING), -4)
+        end
         frame.nameText:SetText(member.name)
         -- Shown here once, since updates no longer re-show every slot
         frame:Show()
@@ -458,7 +522,7 @@ end
 --   alive:       class arrow pointing at the member, white distance
 --   dead:        ghost arrow pointing at the body, skull, normal name color
 --   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal name color
---   offline:     upright offline icon, grey name, "OFFLINE" in the distance's spot
+--   offline:     upright offline icon with Blizzard's disconnect bolt, grey name, "OFFLINE" in the distance's spot
 --   zone:        the member's zone name in the arrow's spot, over a faint plain globe
 --   unknown:     unknown icon (globe with a question mark), position not available
 local function ApplySlotState(frame, state)
@@ -474,6 +538,11 @@ local function ApplySlotState(frame, state)
         frame.ghostIcon:Show()
     else
         frame.ghostIcon:Hide()
+    end
+    if state == "offline" then
+        frame.disconnectIcon:Show()
+    else
+        frame.disconnectIcon:Hide()
     end
     if state == "alive" or state == "dead" then
         frame.texture:Show()
@@ -736,6 +805,14 @@ function PartyArrow_IsLocked() return arrowBoxLocked end
 function PartyArrow_SetLocked(locked) SetArrowBoxLocked(locked) end
 function PartyArrow_ResetPosition() ResetArrowBoxPosition() end
 function PartyArrow_ToggleDemo() ToggleDemo() end
+function PartyArrow_IsVertical() return IsVertical() end
+function PartyArrow_SetVertical(vertical)
+    PartyArrowDB.vertical = vertical and true or false
+    -- Re-lay out the box if it's up; otherwise it's laid out the next time it shows
+    if arrowBox and arrowBox:IsShown() then
+        ShowArrows()
+    end
+end
 
 
 -- Slash commands
