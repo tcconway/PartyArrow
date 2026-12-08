@@ -48,7 +48,8 @@ PartyArrowLocals = {
     ["OPTIONS_VERSION"] = "Version:",
     ["OPTIONS_AUTHOR"] = "Author:",
     ["OPTIONS_LOCALIZATION"] = "Localization:",
-    -- How this client labels game distances (spell ranges): "yards" (yd/mi) or "meters" (m/km, same numbers)
+    -- How this client labels game distances (spell ranges): "yards" (yd/mi) or
+    -- "meters" (m/km, same numbers)
     ["DISTANCE_UNITS"] = "yards",
     ["HELP_HEADER"] = "commands:",
     ["HELP_SHOW"] = "/pa show - show the arrow frame",

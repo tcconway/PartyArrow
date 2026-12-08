@@ -10,8 +10,8 @@ New
 ---
 
 * New "Arrow style" setting: keep the default arrows or switch to a simple, modern look.
-* Preview in the settings now has a button that says "Show" or "Hide", so you can tell if it's on.
-* The skull on dead members is a little smaller and sits just above the name.
+* The Preview button in settings now says "Show" or "Hide", so you can tell if it's on.
+* The skull on dead members is a little smaller and now sits just above the name.
 * The arrow pointing to a dead member's body is easier to see.
 * The preview now includes a party member on another continent.
 * When a party member is in another zone or on another continent, the place name now shows below their name instead of over the globe.

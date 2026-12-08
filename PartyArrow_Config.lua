@@ -1,5 +1,6 @@
--- Settings page under Options → AddOns → PartyArrow, built with Blizzard's settings rows:
--- label on the left, control on the right, help on mouse-over, and the Defaults button.
+-- Settings page under Options → AddOns → PartyArrow, built with Blizzard's
+-- settings rows: label on the left, control on the right, help on mouse-over,
+-- and the Defaults button.
 local L = PartyArrowLocals or {}
 local function Loc(key, fallback)
     return L[key] or fallback or key
@@ -13,8 +14,9 @@ local function GetAddOnVersion()
     return getMetadata and getMetadata("PartyArrow", "Version") or "?"
 end
 
--- About row: the logo, then gold labels with white values, like other addons' About sections.
--- The frame comes from PartyArrowSettingsAboutTemplate (PartyArrow_Settings.xml).
+-- About row: the logo, then gold labels with white values, like other addons'
+-- About sections. The frame comes from PartyArrowSettingsAboutTemplate
+-- (PartyArrow_Settings.xml).
 local ABOUT_ROW_HEIGHT = 80
 
 local function AboutText()
@@ -54,8 +56,8 @@ local function PREVIEW_TIP()
     return Loc("OPTIONS_PREVIEW_TIP", "Show four pretend party members (one dead, one offline, one on another continent) so you can see your settings without a party. Click again to stop.")
 end
 
--- The button says "Show", or "Hide" while the demo is up. Called whenever the demo starts or stops,
--- from the button or from /pa.
+-- The button says "Show", or "Hide" while the demo is up. Called whenever the
+-- demo starts or stops, from the button or from /pa.
 local previewButton = nil
 function PartyArrow_UpdatePreviewButton()
     if not previewButton then return end
@@ -63,7 +65,8 @@ function PartyArrow_UpdatePreviewButton()
         or Loc("OPTIONS_PREVIEW_SHOW", "Show"))
 end
 
--- A "Preview" label and its Show/Hide button to the left of Blizzard's Defaults button, shown only on PartyArrow's page.
+-- A "Preview" label and its Show/Hide button to the left of Blizzard's Defaults
+-- button, shown only on PartyArrow's page.
 -- Returns false if the settings window doesn't have that header.
 local function AddPreviewButton(category)
     local list = SettingsPanel and SettingsPanel.GetSettingsList and SettingsPanel:GetSettingsList()
@@ -91,7 +94,8 @@ local function AddPreviewButton(category)
     hooksecurefunc(SettingsPanel, "DisplayCategory", function(_, shown)
         local ours = shown == category
         if ours then
-            -- Same size as Defaults, read now because it's only laid out once the window is open
+            -- Same size as Defaults, read now because it's only laid out once
+            -- the window is open
             local width, height = defaults:GetSize()
             button:SetSize(width > 0 and width or 120, height > 0 and height or 22)
         end
@@ -104,8 +108,9 @@ function PartyArrow_CreateOptionsPanel()
     if categoryID or not (Settings and Settings.RegisterVerticalLayoutCategory) then return end
     local category = Settings.RegisterVerticalLayoutCategory(Loc("OPTIONS_TITLE", "PartyArrow"))
 
-    -- Rows go in through Settings.RegisterInitializer rather than layout:AddInitializer, which
-    -- would run from our code and taint the page for Blizzard's settings search.
+    -- Rows go in through Settings.RegisterInitializer rather than
+    -- layout:AddInitializer, which would run from our code and taint the page
+    -- for Blizzard's settings search.
     local function Add(initializer)
         Settings.RegisterInitializer(category, initializer)
         return initializer
@@ -116,8 +121,8 @@ function PartyArrow_CreateOptionsPanel()
     local function Button(name, buttonText, onClick, tooltip)
         Add(CreateSettingsButtonInitializer(name, buttonText, onClick, tooltip, false))
     end
-    -- Settings read and write through PartyArrow's own functions, so changes apply right away and
-    -- the Defaults button resets them the same way
+    -- Settings read and write through PartyArrow's own functions, so changes
+    -- apply right away and the Defaults button resets them the same way
     local function Setting(key, name, default, getValue, setValue)
         return Settings.RegisterProxySetting(category, "PartyArrow_" .. key, type(default), name, default, getValue, setValue)
     end
@@ -163,7 +168,8 @@ function PartyArrow_CreateOptionsPanel()
     Button(Loc("OPTIONS_POSITION", "Arrow box position"), Loc("OPTIONS_RESET_POSITION", "Reset"),
         PartyArrow_ResetPosition,
         Loc("OPTIONS_POSITION_TIP", "Move the arrow box back to its starting spot: bottom right of the screen, above the menu bar."))
-    -- Preview goes next to the Defaults button at the top; as a row only if that isn't possible
+    -- Preview goes next to the Defaults button at the top; as a row only if
+    -- that isn't possible
     if not AddPreviewButton(category) then
         Button(Loc("OPTIONS_PREVIEW", "Preview"), Loc("OPTIONS_PREVIEW", "Preview"),
             PartyArrow_ToggleDemo, PREVIEW_TIP())

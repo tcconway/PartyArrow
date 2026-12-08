@@ -1,6 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <!-- About row on the settings page: logo on the left, lines of text on the right.
-         The row has its own height so it shows on every client (PartyArrow_Config.lua fills it in). -->
+    <!-- About row on the settings page: logo on the left, lines of text on the
+         right. The row has its own height so it shows on every client
+         (PartyArrow_Config.lua fills it in). -->
     <Frame name="PartyArrowSettingsAboutTemplate" mixin="PartyArrowSettingsAboutMixin" virtual="true">
         <Size x="400" y="80"/>
         <Layers>

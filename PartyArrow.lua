@@ -1,8 +1,9 @@
 -- PartyArrow
 -- Copyright (c) 2026 TC Conway. Licensed under GPLv3 (see LICENSE).
 -- Based on PlayerArrow by Jayama; substantially modified by TC Conway.
--- Changes: Updated for WoW Midnight (12.x), WoW Forever and Classic, world-position distances,
--- class arrows, distance formatting, party-only visibility, throttled updates, UI improvements.
+-- Changes: Updated for WoW Midnight (12.x), WoW Forever and Classic,
+-- world-position distances, class arrows, distance formatting, party-only
+-- visibility, throttled updates, UI improvements.
 
 
 -- Core state
@@ -16,14 +17,16 @@ SLASH_PARTYARROW2 = "/pa"
 local arrowBox = nil
 local arrowFrames = {}
 local partyMembers = {}
--- Where each member's body is, by name: saved while they lie dead, cleared once they're alive
+-- Where each member's body is, by name: saved while they lie dead, cleared once
+-- they're alive
 local corpsePositions = {}
 -- /pa demo: pretend party members; not saved, so /reload turns it off
 local demoMode = false
 local demoMembers = {}
 local arrowBoxLocked = PartyArrowDB.locked or false
 local paTitle = "|cffffff78PartyArrow|r"
--- Arrow and icon images: a folder per style (default, modern), with the same file names in each
+-- Arrow and icon images: a folder per style (default, modern), with the same
+-- file names in each
 local IMAGES = "Interface\\AddOns\\PartyArrow\\images\\"
 local L = PartyArrowLocals or {}
 local function Loc(key, fallback)
@@ -35,10 +38,12 @@ end
 
 
 -- Distance formatting
--- WoW measures distance in yards. By default distances stay in those game units, labeled the
--- way the client labels spell ranges (yd in English, m in French), so they match spell ranges.
--- The "real meters" option converts to actual meters instead.
--- Returns: multiplier from yards, small unit, large unit, small units per large unit
+-- WoW measures distance in yards. By default distances stay in those game
+-- units, labeled the way the client labels spell ranges (yd in English, m in
+-- French), so they match spell ranges. The "real meters" option converts to
+-- actual meters instead.
+-- Returns: multiplier from yards, small unit, large unit, small units per large
+-- unit
 local function GetDistanceUnits()
     if PartyArrowDB.realMeters then
         return 0.9144, "m", "km", 1000
@@ -49,9 +54,9 @@ local function GetDistanceUnits()
     return 1, "yd", "mi", 1760
 end
 
--- Returns the text to show and a key that changes only when that text would change.
--- Whole small units below one large unit, then large units to 2 decimals.
--- Lowercase units, no space: 350yd, 1.42mi, 36m, 2.29km.
+-- Returns the text to show and a key that changes only when that text would
+-- change. Whole small units below one large unit, then large units to 2
+-- decimals. Lowercase units, no space: 350yd, 1.42mi, 36m, 2.29km.
 local function DistanceKey(yards)
     local scale, _, _, perLarge = GetDistanceUnits()
     local value = yards * scale
@@ -72,14 +77,15 @@ end
 
 
 -- World positions
--- UnitPosition gives world coordinates in yards on every supported client and works across
--- zone borders, so no map sizes are needed.
+-- UnitPosition gives world coordinates in yards on every supported client and
+-- works across zone borders, so no map sizes are needed.
 local function IsSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
 end
 
--- Returns north, west, instanceID in yards, or nil where the game doesn't share positions
--- (instances). UnitPosition's first value grows to the north and its second to the west.
+-- Returns north, west, instanceID in yards, or nil where the game doesn't share
+-- positions (instances). UnitPosition's first value grows to the north and its
+-- second to the west.
 local function GetWorldPosition(unit)
     local north, west, _, instanceID = UnitPosition(unit)
     if not north or not west or IsSecret(north) or IsSecret(west) or IsSecret(instanceID) then
@@ -105,8 +111,9 @@ local function SaveArrowBoxPosition()
     PartyArrowDB.yOfs = yOfs or 0
 end
 
--- Starting spot (and where Reset puts it): bottom right of the screen, above the menu bar.
--- Anchored by its bottom-right corner, so it grows left and up as members join.
+-- Starting spot (and where Reset puts it): bottom right of the screen, above
+-- the menu bar. Anchored by its bottom-right corner, so it grows left and up as
+-- members join.
 local DEFAULT_POSITION = { point = "BOTTOMRIGHT", x = -20, y = 78 }
 
 local function RestoreArrowBoxPosition()
@@ -114,7 +121,8 @@ local function RestoreArrowBoxPosition()
     local db = PartyArrowDB
     local point = db.point or DEFAULT_POSITION.point
     local relativePoint = db.relativePoint or DEFAULT_POSITION.point
-    -- Offsets are in the box's own scale, so the default spot is divided by it to stay put on screen
+    -- Offsets are in the box's own scale, so the default spot is divided by it
+    -- to stay put on screen
     local scale = arrowBox:GetScale()
     local xOfs = db.xOfs or DEFAULT_POSITION.x / scale
     local yOfs = db.yOfs or DEFAULT_POSITION.y / scale
@@ -157,7 +165,8 @@ local function ApplyBackgroundAlpha()
     end
 end
 
--- Moves the whole box's alpha toward where it should be; runs every frame while the box is up
+-- Moves the whole box's alpha toward where it should be; runs every frame while
+-- the box is up
 local function UpdateBoxFade(elapsed)
     local target
     if arrowBox.noPosition then
@@ -200,7 +209,8 @@ end
 
 function PartyArrow_SetHoverFade(enabled)
     PartyArrowDB.hoverFade = enabled and true or false
-    -- Stay at full strength for a moment, then fade, so the change is easy to see
+    -- Stay at full strength for a moment, then fade, so the change is easy to
+    -- see
     sinceMouseLeft = 0
 end
 
@@ -222,8 +232,8 @@ local function IsVertical()
     return PartyArrowDB.vertical == true
 end
 
--- Resizes the box without moving it on screen: its offsets are in its own scale, so they're
--- converted to the new one
+-- Resizes the box without moving it on screen: its offsets are in its own
+-- scale, so they're converted to the new one
 local function ApplyScale()
     if not arrowBox then return end
     local scale = GetBoxScale()
@@ -234,7 +244,8 @@ local function ApplyScale()
     if point then
         arrowBox:ClearAllPoints()
         arrowBox:SetPoint(point, UIParent, relativePoint, (xOfs or 0) * old / scale, (yOfs or 0) * old / scale)
-        -- Only remember the spot if it was already saved, so an untouched box keeps the default
+        -- Only remember the spot if it was already saved, so an untouched box
+        -- keeps the default
         if PartyArrowDB.point then
             SaveArrowBoxPosition()
         end
@@ -255,7 +266,8 @@ local function CreateArrowBox()
     arrowBox = CreateFrame("Frame", "PartyArrowBox", UIParent, BackdropTemplateMixin and "BackdropTemplate")
     arrowBox:SetSize(400, 100)
     arrowBox:SetMovable(true)
-    -- Keep the whole box on screen, both when dragging and when it grows for a new member
+    -- Keep the whole box on screen, both when dragging and when it grows for a
+    -- new member
     arrowBox:SetClampedToScreen(true)
     arrowBox:EnableMouse(not arrowBoxLocked)
     if arrowBoxLocked then
@@ -300,8 +312,8 @@ local function SetArrowBoxLocked(locked)
     end
 end
 
--- Changes the slot's arrow/icon image only when it's different. Takes the image's name, without
--- the style folder.
+-- Changes the slot's arrow/icon image only when it's different. Takes the
+-- image's name, without the style folder.
 local function SetSlotTexture(frame, image)
     if frame.image ~= image then
         frame.image = image
@@ -323,28 +335,31 @@ local function CreateArrowForMember(index, playerName)
     frame.texture:SetAllPoints()
     SetSlotTexture(frame, "arrow-default")
     frame.texture:SetBlendMode("BLEND")
-    -- Skull (raid target icon 8) just above the name for the dead and ghosts; it doesn't rotate.
-    -- On the arrow frame so it draws on top of the arrow.
+    -- Skull (raid target icon 8) just above the name for the dead and ghosts;
+    -- it doesn't rotate. On the arrow frame so it draws on top of the arrow.
     frame.ghostIcon = frame.arrow:CreateTexture(nil, "OVERLAY")
     frame.ghostIcon:SetSize(15, 15)
-    frame.ghostIcon:SetPoint("BOTTOM", frame, "BOTTOM", 0, 5) -- the name starts at 4
+    -- The name starts at 4
+    frame.ghostIcon:SetPoint("BOTTOM", frame, "BOTTOM", 0, 5)
     frame.ghostIcon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
     frame.ghostIcon:Hide()
-    -- Blizzard's disconnect bolt, centered over the offline icon.
-    -- Its 64px image is mostly empty: the bolt and glow sit in pixels 15-47 across and 11-50 down,
-    -- so only that part is drawn (SetTexCoord), sized so the red bolt is a little taller than the skull.
+    -- Blizzard's disconnect bolt, centered over the offline icon. Its 64px
+    -- image is mostly empty: the bolt and glow sit in pixels 15-47 across and
+    -- 11-50 down, so only that part is drawn (SetTexCoord), sized so the red
+    -- bolt is a little taller than the skull.
     frame.disconnectIcon = frame.arrow:CreateTexture(nil, "OVERLAY")
     frame.disconnectIcon:SetSize(25, 30)
     frame.disconnectIcon:SetPoint("CENTER", frame, "CENTER", 0, 0)
     frame.disconnectIcon:SetTexture("Interface\\CharacterFrame\\Disconnect-Icon")
     frame.disconnectIcon:SetTexCoord(15/64, 48/64, 11/64, 51/64)
     frame.disconnectIcon:Hide()
-    -- Name, then distance, stacked below the arrow. The name starts 4px inside the frame,
-    -- in the arrow's empty margin, to keep the box short.
+    -- Name, then distance, stacked below the arrow. The name starts 4px inside
+    -- the frame, in the arrow's empty margin, to keep the box short.
     frame.nameText = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.nameText:SetPoint("TOP", frame, "BOTTOM", 0, 4)
-    -- One line, about the slot's width: long names get cut off with "..." instead of
-    -- spilling into the next slot (slots are 64px wide with 6px between them)
+    -- One line, about the slot's width: long names get cut off with "..."
+    -- instead of spilling into the next slot (slots are 64px wide with 6px
+    -- between them)
     frame.nameText:SetWidth(66)
     frame.nameText:SetWordWrap(false)
     frame.nameText:SetText(playerName)
@@ -391,15 +406,17 @@ local function GatherPartyMembers()
         local unit = "party" .. i
         local name = UnitName(unit)
         if name then
-            -- classFile is the game's class token (e.g. "WARRIOR"), used for sorting by class
+            -- classFile is the game's class token (e.g. "WARRIOR"), used for
+            -- sorting by class
             table.insert(partyMembers, {name = name, unit = unit, classFile = select(2, UnitClass(unit))})
         end
     end
 end
 
--- Sort order (set in the options panel): "join" keeps the game's party order, "class" uses the
--- game's own class order (CLASS_SORT_ORDER, the same as raid frames), "name" goes A to Z.
--- Ties, and members whose class isn't known yet, keep their join order.
+-- Sort order (set in the options panel): "join" keeps the game's party order,
+-- "class" uses the game's own class order (CLASS_SORT_ORDER, the same as raid
+-- frames), "name" goes A to Z. Ties, and members whose class isn't known yet,
+-- keep their join order.
 local classRank = nil
 local function GetClassRank(classFile)
     if not classRank then
@@ -431,14 +448,17 @@ local function SortPartyMembers()
 end
 
 
--- Demo: four pretend party members (a full party with you) with set names in random order, random classes,
--- at spread-out distances around where you stood when it started. One is dead, one is offline, one is on
--- another continent and one is normal.
+-- Demo: four pretend party members (a full party with you) with set names in
+-- random order, random classes, at spread-out distances around where you stood
+-- when it started. One is dead, one is offline, one is on another continent and
+-- one is normal.
 local DEMO_COUNT = 4
-local DEMO_NAMES = { "Beardsley", "Frudin", "Lira", "Tabitha" } -- one per pretend member, in random order
+-- One per pretend member, in random order
+local DEMO_NAMES = { "Beardsley", "Frudin", "Lira", "Tabitha" }
 local DEMO_CLASSES = { "warrior", "paladin", "hunter", "rogue", "priest", "deathknight", "shaman",
     "mage", "warlock", "monk", "druid", "demonhunter", "evoker" }
-local DEMO_DISTANCES = { 12, 45, 120, 350, 900, 2500 } -- yards; DEMO_COUNT of these are picked
+-- Yards; DEMO_COUNT of these are picked
+local DEMO_DISTANCES = { 12, 45, 120, 350, 900, 2500 }
 
 -- Picks count different entries from list at random
 local function PickRandom(list, count)
@@ -451,8 +471,8 @@ local function PickRandom(list, count)
     return picked
 end
 
--- The continent shown for the demo member who's far away: Eastern Kingdoms while you're on
--- Kalimdor (instance ID 1), Kalimdor anywhere else
+-- The continent shown for the demo member who's far away: Eastern Kingdoms
+-- while you're on Kalimdor (instance ID 1), Kalimdor anywhere else
 local function GetOtherContinentName(playerInstance)
     if playerInstance == 1 then
         return Loc("CONTINENT_EASTERN_KINGDOMS", "Eastern Kingdoms")
@@ -460,7 +480,8 @@ local function GetOtherContinentName(playerInstance)
     return Loc("CONTINENT_KALIMDOR", "Kalimdor")
 end
 
--- Returns false when there's no player position to place them around (instances)
+-- Returns false when there's no player position to place them around
+-- (instances)
 local function BuildDemoMembers()
     local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
     if not playerNorth then return false end
@@ -476,7 +497,8 @@ local function BuildDemoMembers()
         table.insert(demoMembers, {
             name = names[i],
             demo = true,
-            classFile = string.upper(classes[i]), -- same token as UnitClass gives, for sorting
+            -- Same token as UnitClass gives, for sorting
+            classFile = string.upper(classes[i]),
             image = "arrow-" .. classes[i],
             north = playerNorth + distances[i] * math.cos(angle),
             west = playerWest + distances[i] * math.sin(angle),
@@ -493,10 +515,16 @@ end
 -- Arrow layout (only changes with the roster or the layout setting)
 local SLOT_SIZE = 64 -- arrow slot, square
 local SLOT_SPACING = 6 -- between slots side by side
-local ROW_HEIGHT = 92 -- from one slot to the next when stacked: arrow, name, distance and a gap
-local BOX_HEIGHT = 104 -- one row: 4px above the slot, the slot, name and distance (or a two-line zone name), padding
-local SIDE_PADDING = 8 -- side by side: room at the left and right ends, so the outer names don't touch the edge
-local VERTICAL_WIDTH = 84 -- stacked: wider than a slot, so names and distances have room at the sides
+-- From one slot to the next when stacked: arrow, name, distance and a gap
+local ROW_HEIGHT = 92
+-- One row: 4px above the slot, the slot, name and distance (or a two-line zone
+-- name), padding
+local BOX_HEIGHT = 104
+-- Side by side: room at the left and right ends, so the outer names don't touch
+-- the edge
+local SIDE_PADDING = 8
+-- Stacked: wider than a slot, so names and distances have room at the sides
+local VERTICAL_WIDTH = 84
 local function LayoutArrows()
     local arrowCount = math.max(#partyMembers, 1)
     local vertical = IsVertical()
@@ -512,8 +540,8 @@ local function LayoutArrows()
     for i, member in ipairs(partyMembers) do
         local frame = CreateArrowForMember(i, member.name)
         frame:ClearAllPoints()
-        -- Hang the first slot 4px below the top edge; the arrow's own margin adds the rest.
-        -- Then side by side, or stacked top to bottom.
+        -- Hang the first slot 4px below the top edge; the arrow's own margin
+        -- adds the rest. Then side by side, or stacked top to bottom.
         if vertical then
             -- Centered across the box's width
             frame:SetPoint("TOPLEFT", arrowBox, "TOPLEFT", (VERTICAL_WIDTH - SLOT_SIZE) / 2, -4 - (i - 1) * ROW_HEIGHT)
@@ -529,7 +557,8 @@ end
 
 -- Arrow updates
 local UPDATE_INTERVAL = 0.05 -- seconds between updates (~20 per second)
-local NO_POSITION_UPDATE_INTERVAL = 1 -- while there's no position for you, once a second is plenty
+-- While there's no position for you, once a second is plenty
+local NO_POSITION_UPDATE_INTERVAL = 1
 local sinceLastUpdate = 0
 
 -- Sets a font string's text only when it's different
@@ -556,7 +585,8 @@ end
 
 function PartyArrow_SetRealMeters(enabled)
     PartyArrowDB.realMeters = enabled and true or false
-    -- Keys from the old units could match new ones by chance, so redraw every distance
+    -- Keys from the old units could match new ones by chance, so redraw every
+    -- distance
     for _, frame in ipairs(arrowFrames) do
         frame.distanceKey = nil
     end
@@ -571,19 +601,24 @@ local function PointSlotAt(frame, north, west, playerNorth, playerWest, facing)
     SetDistance(frame, math.sqrt(east*east + south*south))
 end
 
--- How each slot state looks. Applied only when a slot's state changes, so most updates
--- just turn the arrow and, now and then, change the distance.
+-- How each slot state looks. Applied only when a slot's state changes, so most
+-- updates just turn the arrow and, now and then, change the distance.
 --   alive:       class arrow pointing at the member, white distance
 --   dead:        ghost arrow pointing at the body, skull, normal name color
---   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal name color
---   offline:     upright offline icon with Blizzard's disconnect bolt, grey name, "OFFLINE" in the distance's spot
---   zone:        faint plain globe, the member's zone name in the distance's spot
---   unknown:     unknown icon (globe with a question mark), position not available
+--   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal
+--                name color
+--   offline:     upright offline icon with Blizzard's disconnect bolt, grey
+--                name, "OFFLINE" in the distance's spot
+--   zone:        faint plain globe, the member's zone name in the distance's
+--                spot
+--   unknown:     unknown icon (globe with a question mark), position not
+--                available
 local function ApplySlotState(frame, state)
     if frame.state == state then return end
     frame.state = state
     if state == "offline" then
-        -- Grey name for offline members only; dead members keep the normal color
+        -- Grey name for offline members only; dead members keep the normal
+        -- color
         frame.nameText:SetTextColor(0.6, 0.6, 0.6)
     else
         frame.nameText:SetTextColor(1, 0.82, 0)
@@ -613,8 +648,9 @@ local function ApplySlotState(frame, state)
         frame.texture:SetRotation(0)
         frame.texture:Show()
     end
-    -- The image files are solid; transparency is set here: faint globe, half-strength offline icon,
-    -- slightly faded ghost arrow, full strength otherwise
+    -- The image files are solid; transparency is set here: faint globe,
+    -- half-strength offline icon, slightly faded ghost arrow, full strength
+    -- otherwise
     local alpha = 1
     if state == "zone" then
         alpha = 0.35
@@ -632,7 +668,8 @@ local function ApplySlotState(frame, state)
         SetTextIfChanged(status, Loc("STATUS_OFFLINE", PLAYER_OFFLINE or "OFFLINE"))
         status:Show()
     elseif state == "zone" then
-        -- Smaller, so names like "Eastern Kingdoms" fit on two lines (the caller sets the text)
+        -- Smaller, so names like "Eastern Kingdoms" fit on two lines (the
+        -- caller sets the text)
         status:SetFontObject("GameFontHighlightSmall")
         status:SetTextColor(1, 1, 1)
         status:Show()
@@ -643,8 +680,8 @@ end
 
 local function UpdateArrows()
     if not arrowBox or not arrowBox:IsShown() then return end
-    -- Fade out instead of hiding when there's no position (instances, zone transitions),
-    -- so the IsShown check above doesn't stop updates for good
+    -- Fade out instead of hiding when there's no position (instances, zone
+    -- transitions), so the IsShown check above doesn't stop updates for good
     local playerNorth, playerWest, playerInstance = GetWorldPosition("player")
     if not playerNorth then
         if not arrowBox.noPosition then
@@ -674,12 +711,14 @@ local function UpdateArrows()
             -- Offline (the demo has one pretend offline member)
             ApplySlotState(frame, "offline")
         elseif member.demo then
-            -- Pretend member: fixed spot in the world; the dead one's spot is its body
+            -- Pretend member: fixed spot in the world; the dead one's spot is
+            -- its body
             if member.otherContinent then
                 ApplySlotState(frame, "zone")
                 SetTextIfChanged(frame.statusText, GetOtherContinentName(playerInstance))
             elseif member.instance ~= playerInstance then
-                -- You changed continent or instance since the demo started: position not available
+                -- You changed continent or instance since the demo started:
+                -- position not available
                 ApplySlotState(frame, "unknown")
             else
                 ApplySlotState(frame, member.dead and "dead" or "alive")
@@ -690,11 +729,13 @@ local function UpdateArrows()
             local isGhost = UnitIsGhost(unit)
             local isDead = isGhost or UnitIsDeadOrGhost(unit)
             local unitNorth, unitWest, unitInstance = GetWorldPosition(unit)
-            -- Dead members point at their body. While they lie dead their position is the body,
-            -- so remember it; once they release the game only reports the ghost, so use the saved spot.
+            -- Dead members point at their body. While they lie dead their
+            -- position is the body, so remember it; once they release the game
+            -- only reports the ghost, so use the saved spot.
             if isDead then
                 if not isGhost and unitNorth then
-                    -- Reuse the member's saved spot instead of making a new table every update
+                    -- Reuse the member's saved spot instead of making a new
+                    -- table every update
                     local corpse = corpsePositions[member.name]
                     if corpse then
                         corpse[1], corpse[2], corpse[3] = unitNorth, unitWest, unitInstance
@@ -715,24 +756,27 @@ local function UpdateArrows()
             end
             if not unitNorth or unitInstance ~= playerInstance then
                 if isDead then
-                    -- Body location unknown or not reachable from here: unknown icon
+                    -- Body location unknown or not reachable from here: unknown
+                    -- icon
                     ApplySlotState(frame, "deadUnknown")
                 else
-                    -- No shared position (another continent or an instance): show their zone if we know it
+                    -- No shared position (another continent or an instance):
+                    -- show their zone if we know it
                     local unitMapID = C_Map.GetBestMapForUnit(unit)
                     playerMapID = playerMapID or C_Map.GetBestMapForUnit("player")
                     if unitMapID and unitMapID ~= playerMapID then
                         ApplySlotState(frame, "zone")
                         SetTextIfChanged(frame.statusText, GetUnitZoneName(unit) or Loc("UNKNOWN_ZONE", "Unknown Zone"))
                     else
-                        -- Same zone but no position reported: show the unknown icon instead of a gap
+                        -- Same zone but no position reported: show the unknown
+                        -- icon instead of a gap
                         ApplySlotState(frame, "unknown")
                     end
                 end
             else
                 ApplySlotState(frame, isDead and "dead" or "alive")
-                -- Remember the class arrow once the game knows the class, instead of building
-                -- its name every update
+                -- Remember the class arrow once the game knows the class,
+                -- instead of building its name every update
                 member.image = member.image or (UnitClass(unit) and GetClassArrowTexture(unit))
                 SetSlotTexture(frame, isDead and GHOST_ARROW or member.image or GetClassArrowTexture(unit))
                 PointSlotAt(frame, unitNorth, unitWest, playerNorth, playerWest, facing)
@@ -765,7 +809,8 @@ end
 
 local function ShowArrows()
     if demoMode then
-        -- The demo shows its pretend members in place of the real party, even when solo
+        -- The demo shows its pretend members in place of the real party, even
+        -- when solo
         wipe(partyMembers)
         for i, member in ipairs(demoMembers) do partyMembers[i] = member end
     elseif not IsArrowsVisiblePreference() or not IsInParty() then
@@ -814,7 +859,8 @@ end)
 
 
 -- Actions shared by the slash commands and the settings page
--- Turns the demo flag on or off and keeps the settings page's Preview button in step
+-- Turns the demo flag on or off and keeps the settings page's Preview button in
+-- step
 local function SetDemoMode(on)
     demoMode = on
     PartyArrow_UpdatePreviewButton()
@@ -885,7 +931,8 @@ function PartyArrow_SetSortBy(sortBy)
 end
 function PartyArrow_SetVertical(vertical)
     PartyArrowDB.vertical = vertical and true or false
-    -- Re-lay out the box if it's up; otherwise it's laid out the next time it shows
+    -- Re-lay out the box if it's up; otherwise it's laid out the next time it
+    -- shows
     if arrowBox and arrowBox:IsShown() then
         ShowArrows()
     end
@@ -930,7 +977,8 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, Loc("ARROWS_HIDDEN", "arrows hidden."))
         return
     end
-    -- Works solo too, like the checkbox on the settings page; it applies next time the box shows
+    -- Works solo too, like the checkbox on the settings page; it applies next
+    -- time the box shows
     if cmd == "lock" or cmd == "unlock" then
         local locked = cmd == "lock"
         SetArrowBoxLocked(locked)
@@ -957,7 +1005,8 @@ SlashCmdList["PARTYARROW"] = function(msg)
         print(paTitle, string.format(Loc("DEBUG_IN_GROUP", "Group=%s"), tostring(inGroup)))
         if inGroup then
             local entries = {}
-            -- WoW Forever (interface 16xxx) returns a last name where other clients return the realm
+            -- WoW Forever (interface 16xxx) returns a last name where other
+            -- clients return the realm
             local interfaceVersion = select(4, GetBuildInfo()) or 0
             local nameJoin = (interfaceVersion >= 16000 and interfaceVersion < 17000) and " " or "-"
             local function addUnitDebugEntry(unit)
