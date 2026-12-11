@@ -9,4 +9,4 @@ Since WoW doesn't offer data tracking in instances, raids, dungeons, etc., this 
 New
 ---
 
-* Mouse over a dead party member's arrow to point to their ghost instead of their body (once they've released). Can be turned off in settings.
+* Mouse over a dead party member's arrow to point to their ghost instead of their body (once they've released). Can be turned off in settings. The arrow turns pale blue while it points to the ghost.

@@ -619,7 +619,7 @@ end
 --   alive:       class arrow pointing at the member, white distance
 --   dead:        ghost arrow pointing at the body, skull, normal name color
 --   ghost:       ghost arrow pointing at the released ghost itself (slot moused
---                over), no skull
+--                over), tinted pale blue, no skull
 --   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal
 --                name color
 --   offline:     upright offline icon with Blizzard's disconnect bolt, grey
@@ -675,6 +675,13 @@ local function ApplySlotState(frame, state)
         alpha = 0.8
     end
     frame.texture:SetAlpha(alpha)
+    -- Pale blue while pointing at the ghost, so it's easy to tell from the body
+    -- arrow; no tint otherwise
+    if state == "ghost" then
+        frame.texture:SetVertexColor(0.75, 0.9, 1)
+    else
+        frame.texture:SetVertexColor(1, 1, 1)
+    end
     local status = frame.statusText
     if state == "offline" then
         -- Same font and white as the distance it replaces
