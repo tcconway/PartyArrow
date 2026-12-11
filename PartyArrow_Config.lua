@@ -165,6 +165,9 @@ function PartyArrow_CreateOptionsPanel()
         container:Add("name", Loc("OPTIONS_SORT_NAME", "Name"))
         return container:GetData()
     end, Loc("OPTIONS_SORT_BY_TIP", "Join order matches the game's party order. Class uses the game's own class order, the same as raid frames. Name sorts A to Z.")))
+    Checkbox("ghostOnHover", Loc("OPTIONS_GHOST_ON_HOVER", "Point to ghost on mouse-over"),
+        Loc("OPTIONS_GHOST_ON_HOVER_TIP", "A dead member's arrow points to their body. Mouse over it to point to their ghost instead, once they've released."),
+        true, PartyArrow_GetGhostOnHover, PartyArrow_SetGhostOnHover)
     Button(Loc("OPTIONS_POSITION", "Arrow box position"), Loc("OPTIONS_RESET_POSITION", "Reset"),
         PartyArrow_ResetPosition,
         Loc("OPTIONS_POSITION_TIP", "Move the arrow box back to its starting spot: bottom right of the screen, above the menu bar."))

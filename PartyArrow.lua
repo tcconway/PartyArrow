@@ -504,6 +504,10 @@ local function BuildDemoMembers()
             west = playerWest + distances[i] * math.sin(angle),
             instance = playerInstance,
             dead = (i == deadIndex),
+            -- The dead one's ghost, somewhere else, for pointing at the ghost
+            -- on mouse-over
+            ghostNorth = playerNorth + distances[i] * 0.5 * math.cos(angle + 2),
+            ghostWest = playerWest + distances[i] * 0.5 * math.sin(angle + 2),
             offline = (i == offlineIndex),
             otherContinent = (i == farIndex),
         })
@@ -592,6 +596,15 @@ function PartyArrow_SetRealMeters(enabled)
     end
 end
 
+-- Called by the options panel
+function PartyArrow_GetGhostOnHover()
+    return PartyArrowDB.ghostOnHover ~= false
+end
+
+function PartyArrow_SetGhostOnHover(enabled)
+    PartyArrowDB.ghostOnHover = enabled and true or false
+end
+
 -- Points the slot's arrow at a spot in the world and shows the distance to it
 local function PointSlotAt(frame, north, west, playerNorth, playerWest, facing)
     -- Offset in yards, as east and south like map coordinates
@@ -605,6 +618,8 @@ end
 -- updates just turn the arrow and, now and then, change the distance.
 --   alive:       class arrow pointing at the member, white distance
 --   dead:        ghost arrow pointing at the body, skull, normal name color
+--   ghost:       ghost arrow pointing at the released ghost itself (slot moused
+--                over), no skull
 --   deadUnknown: dead, but the body spot isn't known here: unknown icon, normal
 --                name color
 --   offline:     upright offline icon with Blizzard's disconnect bolt, grey
@@ -633,7 +648,7 @@ local function ApplySlotState(frame, state)
     else
         frame.disconnectIcon:Hide()
     end
-    if state == "alive" or state == "dead" then
+    if state == "alive" or state == "dead" or state == "ghost" then
         frame.texture:Show()
         frame.distanceText:Show()
         -- Same white for everyone, dead included
@@ -656,7 +671,7 @@ local function ApplySlotState(frame, state)
         alpha = 0.35
     elseif state == "offline" then
         alpha = 0.5
-    elseif state == "dead" then
+    elseif state == "dead" or state == "ghost" then
         alpha = 0.8
     end
     frame.texture:SetAlpha(alpha)
@@ -704,6 +719,9 @@ local function UpdateArrows()
         facing = 0
     end
     local playerMapID -- looked up only if a member has no position
+    -- Mousing over a released member's slot points at their ghost instead of
+    -- their body
+    local ghostOnHover = PartyArrowDB.ghostOnHover ~= false
     for i, member in ipairs(partyMembers) do
         local unit = member.unit
         local frame = arrowFrames[i] or CreateArrowForMember(i, member.name)
@@ -720,6 +738,10 @@ local function UpdateArrows()
                 -- You changed continent or instance since the demo started:
                 -- position not available
                 ApplySlotState(frame, "unknown")
+            elseif member.dead and ghostOnHover and frame:IsMouseOver() then
+                ApplySlotState(frame, "ghost")
+                SetSlotTexture(frame, GHOST_ARROW)
+                PointSlotAt(frame, member.ghostNorth, member.ghostWest, playerNorth, playerWest, facing)
             else
                 ApplySlotState(frame, member.dead and "dead" or "alive")
                 SetSlotTexture(frame, member.dead and GHOST_ARROW or member.image)
@@ -729,6 +751,7 @@ local function UpdateArrows()
             local isGhost = UnitIsGhost(unit)
             local isDead = isGhost or UnitIsDeadOrGhost(unit)
             local unitNorth, unitWest, unitInstance = GetWorldPosition(unit)
+            local showGhost = false
             -- Dead members point at their body. While they lie dead their
             -- position is the body, so remember it; once they release the game
             -- only reports the ghost, so use the saved spot.
@@ -743,7 +766,10 @@ local function UpdateArrows()
                         corpsePositions[member.name] = {unitNorth, unitWest, unitInstance}
                     end
                 end
-                if isGhost then
+                -- With the setting on, mousing over the slot keeps the ghost's
+                -- own position instead
+                showGhost = isGhost and unitNorth and ghostOnHover and frame:IsMouseOver()
+                if isGhost and not showGhost then
                     local corpse = corpsePositions[member.name]
                     if corpse then
                         unitNorth, unitWest, unitInstance = corpse[1], corpse[2], corpse[3]
@@ -774,7 +800,7 @@ local function UpdateArrows()
                     end
                 end
             else
-                ApplySlotState(frame, isDead and "dead" or "alive")
+                ApplySlotState(frame, (showGhost and "ghost") or (isDead and "dead") or "alive")
                 -- Remember the class arrow once the game knows the class,
                 -- instead of building its name every update
                 member.image = member.image or (UnitClass(unit) and GetClassArrowTexture(unit))

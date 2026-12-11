@@ -17,6 +17,8 @@ if GetLocale and GetLocale() == "frFR" then
         ["OPTIONS_SORT_CLASS"] = "Classe",
         ["OPTIONS_SORT_NAME"] = "Nom",
         ["OPTIONS_SORT_BY_TIP"] = "L'ordre d'arrivée suit l'ordre du groupe dans le jeu. Classe utilise l'ordre des classes du jeu, comme les cadres de raid. Nom trie de A à Z.",
+        ["OPTIONS_GHOST_ON_HOVER"] = "Pointer vers le fantôme au survol",
+        ["OPTIONS_GHOST_ON_HOVER_TIP"] = "La flèche d'un membre mort pointe vers son corps. Survolez-la pour pointer vers son fantôme, une fois qu'il a libéré son esprit.",
         ["OPTIONS_POSITION"] = "Position du cadre",
         ["OPTIONS_RESET_POSITION"] = "Réinitialiser",
         ["OPTIONS_POSITION_TIP"] = "Replace le cadre des flèches à sa position de départ : en bas à droite de l'écran, au-dessus de la barre de menus.",

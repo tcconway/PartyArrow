@@ -1,4 +1,4 @@
-PartyArrow 1.4.4
+PartyArrow 1.4.5
 ================
 
 Reminder:
@@ -9,9 +9,4 @@ Since WoW doesn't offer data tracking in instances, raids, dungeons, etc., this 
 New
 ---
 
-* New "Arrow style" setting: keep the default arrows or switch to a simple, modern look.
-* The Preview button in settings now says "Show" or "Hide", so you can tell if it's on.
-* The skull on dead members is a little smaller and now sits just above the name.
-* The arrow pointing to a dead member's body is easier to see.
-* The preview now includes a party member on another continent.
-* When a party member is in another zone or on another continent, the place name now shows below their name instead of over the globe.
+* Mouse over a dead party member's arrow to point to their ghost instead of their body (once they've released). Can be turned off in settings.
